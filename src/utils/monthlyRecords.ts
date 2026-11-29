@@ -40,11 +40,19 @@ export function calculateTotalMistakes(record: ScoreInput): number {
  *   5 ≤ n < 6 → -250
  *   n ≥ 6     → -(n × 100)
  *
+ * If the examinee is exempt from accountability (isAccountable = false),
+ * the amount is always 0.
+ *
  * Totals may be fractional. The stated upper bounds (3.75, 4.75, 5.75) extend
  * to the next whole threshold so values such as 3.8 or 4.9 still receive an
  * amount instead of falling into an undefined gap.
  */
-export function calculateMonthlyAmount(totalMistakes: number): number {
+export function calculateMonthlyAmount(
+  totalMistakes: number,
+  isAccountable: boolean = true,
+): number {
+  if (!isAccountable) return 0;
+
   const total = Number.isFinite(totalMistakes)
     ? Math.max(0, totalMistakes)
     : 0;

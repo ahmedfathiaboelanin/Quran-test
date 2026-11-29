@@ -160,8 +160,9 @@ export function MonthlyRecordTable({
 
           <tbody>
             {rows.map((row) => {
+              const isAccountable = row.examinee?.is_accountable !== false;
               const total = calculateTotalMistakes(row);
-              const amount = calculateMonthlyAmount(total);
+              const amount = calculateMonthlyAmount(total, isAccountable);
               const dropped = getDroppedWeek(row);
 
               const isHighlighted = highlightExamineeId && row.examinee_id === highlightExamineeId;
@@ -206,11 +207,18 @@ export function MonthlyRecordTable({
                             </span>
                           ) : null}
                         </div>
-                        {!row.examinee.is_active ? (
-                          <span className="mt-0.5 inline-flex rounded-full bg-stone-100 px-1.5 py-0.5 text-[8px] font-bold text-stone-500">
-                            غير نشط
-                          </span>
-                        ) : null}
+                        <div className="flex flex-wrap items-center gap-1">
+                          {!row.examinee.is_active ? (
+                            <span className="mt-0.5 inline-flex rounded-full bg-stone-100 px-1.5 py-0.5 text-[8px] font-bold text-stone-500">
+                              غير نشط
+                            </span>
+                          ) : null}
+                          {!isAccountable ? (
+                            <span className="mt-0.5 inline-flex rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[8px] font-bold text-amber-800">
+                              معفي
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
                     </div>
                   </td>
@@ -272,17 +280,27 @@ export function MonthlyRecordTable({
                   </td>
 
                   <td className="px-0.5 py-1.5 sm:px-2 sm:py-2">
-                    <span
-                      dir="ltr"
-                      className={cn(
-                        'inline-flex min-w-12 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-extrabold ring-1 tabular-nums sm:min-w-14 sm:px-2.5 sm:py-1 sm:text-sm',
-                        amountTone(amount),
-                      )}
-                      title={`يُحسب المبلغ تلقائيًا من المجموع (${formatNumber(total)})`}
-                      aria-label={`${row.examinee.name} — المبلغ ${formatNumber(amount)}`}
-                    >
-                      {formatSignedAmount(amount)}
-                    </span>
+                    {isAccountable ? (
+                      <span
+                        dir="ltr"
+                        className={cn(
+                          'inline-flex min-w-12 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-extrabold ring-1 tabular-nums sm:min-w-14 sm:px-2.5 sm:py-1 sm:text-sm',
+                          amountTone(amount),
+                        )}
+                        title={`يُحسب المبلغ تلقائيًا من المجموع (${formatNumber(total)})`}
+                        aria-label={`${row.examinee.name} — المبلغ ${formatNumber(amount)}`}
+                      >
+                        {formatSignedAmount(amount)}
+                      </span>
+                    ) : (
+                      <span
+                        className="inline-flex min-w-12 items-center justify-center rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-bold text-stone-600 sm:min-w-14 sm:px-2.5 sm:py-1 sm:text-xs"
+                        title="معفي من المكافآت والغرامات المالية"
+                        aria-label={`${row.examinee.name} — معفي من المكافآت والغرامات`}
+                      >
+                        معفي
+                      </span>
+                    )}
                   </td>
                 </tr>
               );

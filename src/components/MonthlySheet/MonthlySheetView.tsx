@@ -24,7 +24,10 @@ import type {
   MonthlySheet,
   MonthlySheetInput,
 } from '../../types/monthlySheet';
-import { calculateTotalMistakes } from '../../utils/monthlyRecords';
+import {
+  calculateMonthlyAmount,
+  calculateTotalMistakes,
+} from '../../utils/monthlyRecords';
 import { cn, formatNumber } from '../../utils/helpers';
 import { Button } from '../ui/Button';
 import { Toast } from '../ui/Toast';
@@ -173,7 +176,13 @@ export function MonthlySheetView() {
     (examinee) => examinee.is_active,
   ).length;
   const totalAmount = useMemo(
-    () => data.rows.reduce((sum, row) => sum + row.amount, 0),
+    () =>
+      data.rows.reduce((sum, row) => {
+        const isAccountable = row.examinee?.is_accountable !== false;
+        const mistakes = calculateTotalMistakes(row);
+        const amount = calculateMonthlyAmount(mistakes, isAccountable);
+        return sum + amount;
+      }, 0),
     [data.rows],
   );
   const totalMistakes = useMemo(

@@ -168,6 +168,7 @@ const state = vi.hoisted(() => {
           name: 'ش. عمر مجدي',
           default_amount: 0,
           is_active: true,
+          is_accountable: true,
           created_at: '2026-11-14T10:34:52.000Z',
         },
       ],
@@ -235,7 +236,7 @@ describe('saveResolvedTestScore', () => {
     });
 
     expect(state.db.examineeInserts).toEqual([
-      { name: 'طالب جديد', default_amount: 0, is_active: true },
+      { name: 'طالب جديد', default_amount: 0, is_active: true, is_accountable: true },
     ]);
     expect(state.db.examinees.some((item) => item.name === 'طالب جديد')).toBe(
       true,

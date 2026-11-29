@@ -162,6 +162,13 @@ describe('calculateMonthlyAmount', () => {
     expect(calculateMonthlyAmount(Number.NaN)).toBe(500);
     expect(calculateMonthlyAmount(-2)).toBe(500);
   });
+
+  it('returns 0 when isAccountable is false (exempt examinee)', () => {
+    expect(calculateMonthlyAmount(0, false)).toBe(0);
+    expect(calculateMonthlyAmount(1, false)).toBe(0);
+    expect(calculateMonthlyAmount(4, false)).toBe(0);
+    expect(calculateMonthlyAmount(7.25, false)).toBe(0);
+  });
 });
 
 describe('weekly score helpers', () => {

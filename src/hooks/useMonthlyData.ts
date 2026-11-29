@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isSupabaseConfigured } from '../lib/supabase';
 import {
+  calculateMonthlyAmount,
+  calculateTotalMistakes,
+} from '../utils/monthlyRecords';
+import {
   createExaminee,
   createMonthlySheet,
   deleteExaminee,
@@ -141,6 +145,7 @@ export function useMonthlyData(): MonthlyDataState {
           name: input.name,
           default_amount: input.default_amount,
           is_active: input.is_active,
+          is_accountable: input.is_accountable,
         });
 
         if (input.username && input.password) {
@@ -175,6 +180,7 @@ export function useMonthlyData(): MonthlyDataState {
           name: patch.name,
           default_amount: patch.default_amount,
           is_active: patch.is_active,
+          is_accountable: patch.is_accountable,
         });
 
         if (patch.username !== undefined || patch.password !== undefined) {
@@ -192,9 +198,13 @@ export function useMonthlyData(): MonthlyDataState {
           current.map((item) => (item.id === examinee.id ? examinee : item)),
         );
         setRows((current) =>
-          current.map((row) =>
-            row.examinee_id === examinee.id ? { ...row, examinee } : row,
-          ),
+          current.map((row) => {
+            if (row.examinee_id !== examinee.id) return row;
+            const isAccountable = examinee.is_accountable !== false;
+            const total = calculateTotalMistakes(row);
+            const amount = calculateMonthlyAmount(total, isAccountable);
+            return { ...row, examinee, amount, total_mistakes: total };
+          }),
         );
         return examinee;
       } catch (updateError) {
@@ -262,9 +272,19 @@ export function useMonthlyData(): MonthlyDataState {
       try {
         const record = await updateMonthlyRecord(recordId, patch);
         setRows((current) =>
-          current.map((row) =>
-            row.id === record.id ? { ...row, ...record } : row,
-          ),
+          current.map((row) => {
+            if (row.id !== record.id) return row;
+            const isAccountable = row.examinee?.is_accountable !== false;
+            const updatedScores = { ...row, ...patch };
+            const total = calculateTotalMistakes(updatedScores);
+            const amount = calculateMonthlyAmount(total, isAccountable);
+            return {
+              ...row,
+              ...record,
+              total_mistakes: total,
+              amount,
+            };
+          }),
         );
         return record;
       } catch (updateError) {

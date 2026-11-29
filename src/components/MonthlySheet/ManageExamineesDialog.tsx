@@ -105,6 +105,21 @@ function ExamineeEditRow({
     }
   };
 
+  const isAccountable = examinee.is_accountable !== false;
+
+  const toggleAccountable = async () => {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onUpdate(examinee.id, { is_accountable: !isAccountable });
+    } catch (updateError) {
+      setError(errorMessage(updateError));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div
       className={cn(
@@ -162,7 +177,7 @@ function ExamineeEditRow({
           />
         </div>
 
-        <div className="flex items-center justify-between gap-2 sm:justify-start">
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-start">
           <button
             type="button"
             role="switch"
@@ -183,6 +198,33 @@ function ExamineeEditRow({
               )}
             />
             {examinee.is_active ? 'نشط' : 'موقوف'}
+          </button>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isAccountable}
+            onClick={() => void toggleAccountable()}
+            disabled={saving}
+            title={
+              isAccountable
+                ? 'يتم محاسبته: خاضع للمكافآت والغرامات (اضغط للإعفاء)'
+                : 'معفي: لا تُحسب عليه مكافآت أو غرامات (اضغط للمحاسبة)'
+            }
+            className={cn(
+              'inline-flex h-10 items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition disabled:opacity-50',
+              isAccountable
+                ? 'border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100/70'
+                : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100/70',
+            )}
+          >
+            <span
+              className={cn(
+                'h-2 w-2 rounded-full',
+                isAccountable ? 'bg-teal-600' : 'bg-amber-500',
+              )}
+            />
+            {isAccountable ? 'يُحاسب' : 'معفي'}
           </button>
 
           <Button
@@ -268,6 +310,7 @@ export function ManageExamineesDialog({
   const [newName, setNewName] = useState('');
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [newIsAccountable, setNewIsAccountable] = useState(true);
   const [showNewCreds, setShowNewCreds] = useState(false);
   const [accountsMap, setAccountsMap] = useState<Record<string, UserAccount>>({});
   const [adding, setAdding] = useState(false);
@@ -292,6 +335,7 @@ export function ManageExamineesDialog({
     setNewName('');
     setNewUsername('');
     setNewPassword('');
+    setNewIsAccountable(true);
     setShowNewCreds(false);
     setError(null);
     setDeleteTarget(null);
@@ -319,12 +363,14 @@ export function ManageExamineesDialog({
     try {
       await onAdd({
         name: newName.trim(),
+        is_accountable: newIsAccountable,
         username: newUsername.trim() || undefined,
         password: newPassword.trim() || undefined,
       });
       setNewName('');
       setNewUsername('');
       setNewPassword('');
+      setNewIsAccountable(true);
       setShowNewCreds(false);
       await loadAccounts();
     } catch (addError) {
@@ -357,7 +403,7 @@ export function ManageExamineesDialog({
         open={open}
         onClose={onClose}
         title="إدارة المختبَرين"
-        description="أضف المختبَرين وأنشئ لهم اسم مستخدم وكلمة مرور لتسجيل الدخول واستعراض النتائج، أو عدّل الأسماء وأوقف من لا يحتاج متابعة."
+        description="أضف المختبَرين وحدد هل يخضعون للمحاسبة المالية (مكافآت وغرامات) أم معفيون، وأنشئ لهم حسابات دخول أو عدّل الأسماء وأوقف من لا يحتاج متابعة."
         icon={UsersRound}
         maxWidth="lg"
         footer={
@@ -452,6 +498,52 @@ export function ManageExamineesDialog({
                 </div>
               </div>
             ) : null}
+
+            <div className="flex flex-col gap-2 rounded-xl border border-stone-200/90 bg-white/80 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-stone-900">
+                    محاسبة المختبَر (المكافآت والغرامات)
+                  </span>
+                  <span
+                    className={cn(
+                      'rounded-full px-2 py-0.5 text-[10px] font-bold',
+                      newIsAccountable
+                        ? 'bg-teal-100 text-teal-800'
+                        : 'bg-amber-100 text-amber-800',
+                    )}
+                  >
+                    {newIsAccountable ? 'خاضع للمحاسبة' : 'معفي'}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-stone-500">
+                  {newIsAccountable
+                    ? 'يتم محاسبته: يُحسب عليه مبلغ مكافأة أو غرامة حسب مجموع الأخطاء.'
+                    : 'معفي من المحاسبة: لا تُحسب عليه أي مكافآت أو غرامات مالية.'}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={newIsAccountable}
+                onClick={() => setNewIsAccountable((prev) => !prev)}
+                className={cn(
+                  'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition',
+                  newIsAccountable
+                    ? 'border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100/70'
+                    : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100/70',
+                )}
+              >
+                <span
+                  className={cn(
+                    'h-2 w-2 rounded-full',
+                    newIsAccountable ? 'bg-teal-600' : 'bg-amber-500',
+                  )}
+                />
+                {newIsAccountable ? 'يتم محاسبته' : 'معفي من المحاسبة'}
+              </button>
+            </div>
 
             <div className="flex justify-end">
               <Button type="submit" disabled={adding || !newName.trim()}>

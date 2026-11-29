@@ -101,6 +101,8 @@ function mapExaminee(row: DbRow): Examinee {
     name: String(row.name ?? ''),
     default_amount: asNumber(row.default_amount),
     is_active: Boolean(row.is_active),
+    is_accountable:
+      row.is_accountable === undefined ? true : Boolean(row.is_accountable),
     created_at: String(row.created_at ?? ''),
   };
 }
@@ -255,12 +257,38 @@ export async function createExaminee(input: ExamineeInput): Promise<Examinee> {
   const name = normalizeName(input.name);
   const defaultAmount = normalizeAmount(input.default_amount ?? 0);
   const isActive = input.is_active ?? true;
+  const isAccountable = input.is_accountable ?? true;
 
-  const { data, error } = await client
+  const payload: Record<string, string | number | boolean> = {
+    name,
+    default_amount: defaultAmount,
+    is_active: isActive,
+    is_accountable: isAccountable,
+  };
+
+  let { data, error } = await client
     .from('examinees')
-    .insert({ name, default_amount: defaultAmount, is_active: isActive })
+    .insert(payload)
     .select('*')
     .single();
+
+  if (
+    error &&
+    (error.message?.includes('is_accountable') ||
+      error.details?.includes('is_accountable'))
+  ) {
+    delete payload.is_accountable;
+    const retry = await client
+      .from('examinees')
+      .insert(payload)
+      .select('*')
+      .single();
+    data = retry.data;
+    error = retry.error;
+    if (data && typeof data === 'object') {
+      (data as DbRow).is_accountable = isAccountable;
+    }
+  }
 
   if (error) raise('تعذّر إضافة المختبَر.', error);
 
@@ -293,17 +321,52 @@ export async function updateExaminee(
     update.default_amount = normalizeAmount(patch.default_amount);
   }
   if (patch.is_active !== undefined) update.is_active = patch.is_active;
+  if (patch.is_accountable !== undefined) {
+    update.is_accountable = patch.is_accountable;
+  }
 
   if (Object.keys(update).length === 0) {
     throw new MonthlySheetServiceError('لا توجد تغييرات لحفظها.');
   }
 
-  const { data, error } = await client
+  let { data, error } = await client
     .from('examinees')
     .update(update)
     .eq('id', examineeId)
     .select('*')
     .single();
+
+  if (
+    error &&
+    (error.message?.includes('is_accountable') ||
+      error.details?.includes('is_accountable'))
+  ) {
+    const desiredAccountable = update.is_accountable;
+    delete update.is_accountable;
+    if (Object.keys(update).length === 0) {
+      const { data: currData, error: currErr } = await client
+        .from('examinees')
+        .select('*')
+        .eq('id', examineeId)
+        .single();
+      if (currErr) raise('تعذّر تحديث المختبَر.', currErr);
+      return mapExaminee({
+        ...(currData as DbRow),
+        is_accountable: desiredAccountable,
+      });
+    }
+    const retry = await client
+      .from('examinees')
+      .update(update)
+      .eq('id', examineeId)
+      .select('*')
+      .single();
+    data = retry.data;
+    error = retry.error;
+    if (data && typeof data === 'object') {
+      (data as DbRow).is_accountable = desiredAccountable;
+    }
+  }
 
   if (error) raise('تعذّر تحديث المختبَر.', error);
 
@@ -444,7 +507,10 @@ export async function fetchSheetRows(sheetId: string): Promise<MonthlyRecordRow[
     .flatMap((record) => {
       const examinee = examineeMap.get(record.examinee_id);
       if (!examinee) return [];
-      return [{ ...record, examinee }];
+      const isAccountable = examinee.is_accountable !== false;
+      const totalMistakes = calculateTotalMistakes(record);
+      const amount = isAccountable ? calculateMonthlyAmount(totalMistakes) : 0;
+      return [{ ...record, total_mistakes: totalMistakes, amount, examinee }];
     })
     .sort((a, b) => {
       if (a.examinee.is_active !== b.examinee.is_active) {

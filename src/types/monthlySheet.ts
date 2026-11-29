@@ -48,6 +48,7 @@ export interface Examinee {
   name: string;
   default_amount: number;
   is_active: boolean;
+  is_accountable?: boolean;
   created_at: string;
 }
 
@@ -55,6 +56,7 @@ export interface ExamineeInput {
   name: string;
   default_amount?: number;
   is_active?: boolean;
+  is_accountable?: boolean;
   username?: string;
   password?: string;
 }
