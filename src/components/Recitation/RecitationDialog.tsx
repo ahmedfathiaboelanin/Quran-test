@@ -48,12 +48,12 @@ interface RecitationDialogProps {
 const stripMarks = (value: string) =>
   value.replace(/[ؐ-ًؚ-ٰٟۖ-ۭـ]/g, '').replace(/ٱ/g, 'ا');
 
-const PORTION_SUGGESTIONS: string[] = [
+export const PORTION_SUGGESTIONS: string[] = [
   ...Array.from({ length: 30 }, (_, index) => `الجزء ${formatNumber(index + 1)}`),
   ...(surahsMetadata as Array<{ name: string }>).map((surah) => stripMarks(surah.name)),
 ];
 
-function todayIso(): string {
+export function todayIso(): string {
   const now = new Date();
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 10);

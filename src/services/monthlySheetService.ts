@@ -14,7 +14,11 @@ import type {
   SheetSlot,
 } from '../types/monthlySheet';
 import { SHEET_SLOTS, WEEK_SLOTS } from '../types/monthlySheet';
-import { isMissingTableError, saveTestSession } from './testSessionService';
+import {
+  deleteTestSessions,
+  isMissingTableError,
+  saveTestSession,
+} from './testSessionService';
 import {
   calculateMonthlyAmount,
   calculateTotalMistakes,
@@ -568,7 +572,23 @@ export async function updateMonthlyRecord(
     .single();
 
   if (error) raise('تعذّر حفظ السجل. تحقق من القيم وأعد المحاولة.', error);
-  return mapMonthlyRecord(data as DbRow);
+  const record = mapMonthlyRecord(data as DbRow);
+
+  // A cleared score cell must not keep the details of the old test.
+  const clearedSlots = SHEET_SLOTS.filter(
+    (slot) => slot in update && update[slot] === null,
+  );
+  if (clearedSlots.length > 0) {
+    try {
+      await deleteTestSessions(record.sheet_id, record.examinee_id, clearedSlots);
+    } catch (detailsError) {
+      if (!isMissingTableError(detailsError)) {
+        console.warn('Failed to delete test details of cleared cells', detailsError);
+      }
+    }
+  }
+
+  return record;
 }
 
 /**

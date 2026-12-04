@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BookOpenCheck,
+  ListChecks,
   LoaderCircle,
   MoveHorizontal,
   UserX,
@@ -13,6 +14,7 @@ import {
   fetchRecitations,
   isMissingTableError,
   saveRecitation,
+  saveRecitations,
 } from '../../services/testSessionService';
 import type {
   MonthlyRecordRow,
@@ -26,7 +28,9 @@ import {
 } from '../../types/monthlySheet';
 import { cn, formatNumber } from '../../utils/helpers';
 import { formatPoints } from '../../utils/scoring';
+import { Button } from '../ui/Button';
 import { Toast } from '../ui/Toast';
+import { BulkRecitationDialog } from './BulkRecitationDialog';
 import { RecitationDialog } from './RecitationDialog';
 import type { RecitationTarget } from './RecitationDialog';
 
@@ -99,6 +103,7 @@ export function RecitationView() {
   const [missingTable, setMissingTable] = useState(false);
   const [target, setTarget] = useState<RecitationTarget | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
 
   const sheet = data.selectedSheet;
 
@@ -161,6 +166,21 @@ export function RecitationView() {
       saved,
     ]);
     setToast('تم حفظ السرد.');
+  };
+
+  const recordFor = useCallback(
+    (examineeId: string, slot: RecitationSlot) => byCell.get(cellKey(examineeId, slot)),
+    [byCell],
+  );
+
+  const handleBulkSave = async (inputs: RecitationInput[]) => {
+    const saved = await saveRecitations(inputs);
+    const savedKeys = new Set(saved.map((item) => cellKey(item.examinee_id, item.slot)));
+    setRecords((current) => [
+      ...current.filter((item) => !savedKeys.has(cellKey(item.examinee_id, item.slot))),
+      ...saved,
+    ]);
+    setToast(`تم حفظ سرد ${formatNumber(saved.length)} مختبَرين.`);
   };
 
   const handleDelete = async (record: RecitationRecord) => {
@@ -249,6 +269,12 @@ export function RecitationView() {
           {loading || data.rowsLoading ? (
             <LoaderCircle className="h-4 w-4 animate-spin text-teal-600" />
           ) : null}
+          {isAdmin && sheet && !missingTable && data.rows.length > 0 ? (
+            <Button className="sm:ms-auto" onClick={() => setBulkOpen(true)}>
+              <ListChecks className="h-4 w-4" />
+              سجّل سرد الأسبوع للكل
+            </Button>
+          ) : null}
         </section>
       ) : null}
 
@@ -336,6 +362,19 @@ export function RecitationView() {
             </table>
           </div>
         </div>
+      ) : null}
+
+      {sheet ? (
+        <BulkRecitationDialog
+          open={bulkOpen}
+          sheetId={sheet.id}
+          sheetTitle={sheet.title}
+          slots={slots}
+          examinees={data.rows}
+          recordFor={recordFor}
+          onClose={() => setBulkOpen(false)}
+          onSave={handleBulkSave}
+        />
       ) : null}
 
       <RecitationDialog
