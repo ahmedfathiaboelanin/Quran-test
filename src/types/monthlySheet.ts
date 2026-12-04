@@ -129,4 +129,81 @@ export interface QueuedTestTarget {
   sheetTitle?: string;
   examineeId?: string;
   examineeName?: string;
+  /** Question-level snapshot shown when the monthly cell is opened. */
+  details?: TestSessionDetails;
+}
+
+/** One question of a saved test, as shown in the cell details page. */
+export interface TestSessionQuestion {
+  /** One-based position in the test order. */
+  order: number;
+  surahNumber: number;
+  surahName: string;
+  ayahNumber: number;
+  page: number;
+  juz: number;
+  /** Start ayah text shown to the examinee. */
+  text: string;
+  /** Weighted points, or null when the question was skipped. */
+  points: number | null;
+  responseMistakes: number;
+  promptMistakes: number;
+  hesitations: number;
+  note: string;
+}
+
+/** Serializable snapshot of a finished test, stored with the monthly cell. */
+export interface TestSessionDetails {
+  takenAt: string;
+  totalPoints: number;
+  totalQuestions: number;
+  responseMistakes: number;
+  promptMistakes: number;
+  hesitations: number;
+  cleanQuestions: number;
+  questions: TestSessionQuestion[];
+}
+
+export interface TestSession {
+  id: string;
+  sheet_id: string;
+  examinee_id: string;
+  slot: SheetSlot;
+  taken_at: string;
+  score: number;
+  details: TestSessionDetails;
+}
+
+export type RecitationSlot = Exclude<SheetSlot, 'monthly_exam'>;
+
+/** Weekly recitation (السرد) for one examinee. */
+export interface RecitationRecord {
+  id: string;
+  sheet_id: string;
+  examinee_id: string;
+  slot: RecitationSlot;
+  /** ISO date (yyyy-mm-dd) or null. */
+  recited_on: string | null;
+  portion: string;
+  attended: boolean;
+  response_mistakes: number;
+  prompt_mistakes: number;
+  hesitations: number;
+  /** Weighted mistakes; null when absent. */
+  score: number | null;
+  notes: string;
+  updated_at: string;
+}
+
+export interface RecitationInput {
+  sheetId: string;
+  examineeId: string;
+  slot: RecitationSlot;
+  recited_on: string | null;
+  portion: string;
+  attended: boolean;
+  response_mistakes: number;
+  prompt_mistakes: number;
+  hesitations: number;
+  notes: string;
 }

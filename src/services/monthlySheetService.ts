@@ -14,6 +14,7 @@ import type {
   SheetSlot,
 } from '../types/monthlySheet';
 import { SHEET_SLOTS, WEEK_SLOTS } from '../types/monthlySheet';
+import { isMissingTableError, saveTestSession } from './testSessionService';
 import {
   calculateMonthlyAmount,
   calculateTotalMistakes,
@@ -682,10 +683,50 @@ export async function saveResolvedTestScore(
   const examinee = await resolveExamineeForSave(target, examinees);
   const sheet = resolveSheetForSave(target, sheets);
 
-  return saveTestScore({
+  const record = await saveTestScore({
     sheetId: sheet.id,
     examineeId: examinee.id,
     slot: target.slot,
     score: target.score,
   });
+
+  if (target.details) {
+    try {
+      await saveTestSession({
+        sheetId: sheet.id,
+        examineeId: examinee.id,
+        slot: target.slot,
+        score: target.score,
+        details: target.details,
+      });
+    } catch (detailsError) {
+      // The score is already saved. A missing `test_sessions` table (migration
+      // not applied yet) must not block it; network failures are rethrown so
+      // the offline queue retries the whole, idempotent save.
+      if (isMissingTableError(detailsError)) {
+        console.warn('test_sessions table is missing; details were not saved.');
+      } else if (isLikelyNetworkError(detailsError)) {
+        throw detailsError;
+      } else {
+        console.warn('Failed to save test details', detailsError);
+      }
+    }
+  }
+
+  return record;
+}
+
+function isLikelyNetworkError(error: unknown): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current; depth += 1) {
+    if (current instanceof TypeError) return true;
+    if (current instanceof Error) {
+      if (/failed to fetch|network/i.test(current.message)) return true;
+      current = (current as Error & { cause?: unknown }).cause;
+      continue;
+    }
+    break;
+  }
+  return false;
 }

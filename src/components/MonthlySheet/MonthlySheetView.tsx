@@ -21,8 +21,10 @@ import type {
   ExamineeInput,
   ExamineePatch,
   MonthlyRecordPatch,
+  MonthlyRecordRow,
   MonthlySheet,
   MonthlySheetInput,
+  SheetSlot,
 } from '../../types/monthlySheet';
 import {
   calculateMonthlyAmount,
@@ -34,6 +36,8 @@ import { Toast } from '../ui/Toast';
 import { CreateSheetDialog } from './CreateSheetDialog';
 import { ManageExamineesDialog } from './ManageExamineesDialog';
 import { MonthlyRecordTable } from './MonthlyRecordTable';
+import { TestDetailsDialog } from './TestDetailsDialog';
+import type { TestDetailsTarget } from './TestDetailsDialog';
 
 type ToastState = {
   message: string;
@@ -170,7 +174,24 @@ export function MonthlySheetView() {
   const [manageOpen, setManageOpen] = useState(false);
   const [fifthUpdating, setFifthUpdating] = useState(false);
   const [toast, setToast] = useState<ToastState>(null);
+  const [detailsTarget, setDetailsTarget] = useState<TestDetailsTarget | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
+  const closeDetails = useCallback(() => setDetailsTarget(null), []);
+
+  const openCell = useCallback(
+    (row: MonthlyRecordRow, slot: SheetSlot) => {
+      if (!data.selectedSheet) return;
+      setDetailsTarget({
+        sheetId: data.selectedSheet.id,
+        sheetTitle: data.selectedSheet.title,
+        examineeId: row.examinee_id,
+        examineeName: row.examinee.name,
+        slot,
+        score: row[slot],
+      });
+    },
+    [data.selectedSheet],
+  );
 
   const activeExaminees = data.examinees.filter(
     (examinee) => examinee.is_active,
@@ -522,6 +543,7 @@ export function MonthlySheetView() {
                 onManageExaminees={() => setManageOpen(true)}
                 canEdit={isAdmin}
                 highlightExamineeId={user?.examineeId}
+                onOpenCell={openCell}
               />
             )}
           </>
@@ -533,6 +555,8 @@ export function MonthlySheetView() {
         onClose={() => setCreateOpen(false)}
         onCreate={handleCreateSheet}
       />
+
+      <TestDetailsDialog target={detailsTarget} onClose={closeDetails} />
 
       <ManageExamineesDialog
         open={manageOpen}
