@@ -118,6 +118,27 @@ export async function saveTestSession(input: SaveTestSessionInput): Promise<void
   if (error) raise('تعذّر حفظ تفاصيل الاختبار.', error);
 }
 
+/**
+ * Removes the saved details of monthly cells whose score was cleared, so a
+ * cleared cell never shows the questions of an old test.
+ */
+export async function deleteTestSessions(
+  sheetId: string,
+  examineeId: string,
+  slots: SheetSlot[],
+): Promise<void> {
+  if (slots.length === 0) return;
+  const client = await getSupabaseClient();
+  const { error } = await client
+    .from('test_sessions')
+    .delete()
+    .eq('sheet_id', sheetId)
+    .eq('examinee_id', examineeId)
+    .in('slot', slots);
+
+  if (error) raise('تعذّر حذف تفاصيل الاختبار.', error);
+}
+
 /** Returns the details saved for one monthly cell, or null when none exist. */
 export async function fetchTestSession(
   sheetId: string,
@@ -167,42 +188,54 @@ export function recitationScore(
   });
 }
 
-export async function saveRecitation(input: RecitationInput): Promise<RecitationRecord> {
+/** Database row for one recitation; absent examinees get no mistakes or score. */
+export function recitationRow(input: RecitationInput): DbRow {
   if (!RECITATION_SLOTS.includes(input.slot)) {
     throw new MonthlySheetServiceError('أسبوع السرد غير معروف.');
   }
 
-  const counts = {
-    response_mistakes: asCount(input.response_mistakes),
-    prompt_mistakes: asCount(input.prompt_mistakes),
-    hesitations: asCount(input.hesitations),
-  };
   const attended = input.attended;
+  const counts = attended
+    ? {
+        response_mistakes: asCount(input.response_mistakes),
+        prompt_mistakes: asCount(input.prompt_mistakes),
+        hesitations: asCount(input.hesitations),
+      }
+    : { response_mistakes: 0, prompt_mistakes: 0, hesitations: 0 };
+
+  return {
+    sheet_id: input.sheetId,
+    examinee_id: input.examineeId,
+    slot: input.slot,
+    recited_on: input.recited_on || null,
+    portion: input.portion.trim(),
+    attended,
+    ...counts,
+    score: recitationScore({ attended, ...counts }),
+    notes: input.notes.trim(),
+  };
+}
+
+export async function saveRecitation(input: RecitationInput): Promise<RecitationRecord> {
+  const [saved] = await saveRecitations([input]);
+  return saved;
+}
+
+/** Saves several recitations at once, e.g. a whole week for every examinee. */
+export async function saveRecitations(
+  inputs: RecitationInput[],
+): Promise<RecitationRecord[]> {
+  if (inputs.length === 0) return [];
+  const rows = inputs.map(recitationRow);
 
   const client = await getSupabaseClient();
   const { data, error } = await client
     .from('recitation_records')
-    .upsert(
-      {
-        sheet_id: input.sheetId,
-        examinee_id: input.examineeId,
-        slot: input.slot,
-        recited_on: input.recited_on || null,
-        portion: input.portion.trim(),
-        attended,
-        ...(attended
-          ? counts
-          : { response_mistakes: 0, prompt_mistakes: 0, hesitations: 0 }),
-        score: recitationScore({ attended, ...counts }),
-        notes: input.notes.trim(),
-      },
-      { onConflict: 'sheet_id,examinee_id,slot' },
-    )
-    .select('*')
-    .single();
+    .upsert(rows, { onConflict: 'sheet_id,examinee_id,slot' })
+    .select('*');
 
   if (error) raise('تعذّر حفظ السرد.', error);
-  return mapRecitation(data as DbRow);
+  return ((data ?? []) as DbRow[]).map(mapRecitation);
 }
 
 export async function deleteRecitation(recordId: string): Promise<void> {

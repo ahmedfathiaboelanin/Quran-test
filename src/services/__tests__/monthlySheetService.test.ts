@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => {
   const updates: Array<Record<string, unknown>> = [];
+  const sessionDeletes: Array<Record<string, unknown>> = [];
   const row = {
     id: 'record-1',
     sheet_id: 'sheet-1',
@@ -19,6 +20,25 @@ const state = vi.hoisted(() => {
 
   const client = {
     from(table: string) {
+      if (table === 'test_sessions') {
+        return {
+          delete() {
+            const filters: Record<string, unknown> = {};
+            const chain = {
+              eq(column: string, value: unknown) {
+                filters[column] = value;
+                return chain;
+              },
+              async in(column: string, values: unknown[]) {
+                filters[column] = values;
+                sessionDeletes.push(filters);
+                return { error: null };
+              },
+            };
+            return chain;
+          },
+        };
+      }
       if (table !== 'monthly_records') {
         throw new Error(`Unexpected table: ${table}`);
       }
@@ -58,7 +78,7 @@ const state = vi.hoisted(() => {
     },
   };
 
-  return { updates, client, row };
+  return { updates, sessionDeletes, client, row };
 });
 
 vi.mock('../../lib/supabase', () => ({
@@ -100,6 +120,31 @@ describe('updateMonthlyRecord', () => {
     expect(state.updates).toEqual([{ week_1: 1.5, week_2: 2.25 }]);
     expect(record.total_mistakes).toBe(1.5);
     expect(record.amount).toBe(0);
+  });
+});
+
+describe('clearing a score cell', () => {
+  it('deletes the saved test details of every cleared slot', async () => {
+    state.updates.length = 0;
+    state.sessionDeletes.length = 0;
+
+    await updateMonthlyRecord('record-1', { week_2: null, monthly_exam: null });
+
+    expect(state.sessionDeletes).toEqual([
+      {
+        sheet_id: 'sheet-1',
+        examinee_id: 'examinee-1',
+        slot: ['week_2', 'monthly_exam'],
+      },
+    ]);
+  });
+
+  it('keeps the details when a score is changed, not cleared', async () => {
+    state.sessionDeletes.length = 0;
+
+    await updateMonthlyRecord('record-1', { week_1: 2 });
+
+    expect(state.sessionDeletes).toEqual([]);
   });
 });
 
