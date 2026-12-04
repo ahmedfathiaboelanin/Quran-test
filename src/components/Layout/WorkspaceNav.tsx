@@ -1,7 +1,7 @@
-import { CalendarRange, ClipboardCheck } from 'lucide-react';
+import { BookOpenCheck, CalendarRange, ClipboardCheck } from 'lucide-react';
 import { cn } from '../../utils/helpers';
 
-export type Workspace = 'test' | 'monthly';
+export type Workspace = 'test' | 'monthly' | 'recitation';
 
 interface WorkspaceNavProps {
   active: Workspace;
@@ -15,6 +15,7 @@ const tabs: Array<{
 }> = [
   { id: 'test', label: 'الاختبار', icon: ClipboardCheck },
   { id: 'monthly', label: 'المتابعة الشهرية', icon: CalendarRange },
+  { id: 'recitation', label: 'السرد', icon: BookOpenCheck },
 ];
 
 export function WorkspaceNav({ active, onChange }: WorkspaceNavProps) {

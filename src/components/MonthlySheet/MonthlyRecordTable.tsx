@@ -1,7 +1,8 @@
-import { Info, MoveHorizontal, UserRound, UsersRound } from 'lucide-react';
+import { Info, MoveHorizontal, ScrollText, UserRound, UsersRound } from 'lucide-react';
 import type {
   MonthlyRecordPatch,
   MonthlyRecordRow,
+  SheetSlot,
 } from '../../types/monthlySheet';
 import {
   SHEET_SLOT_LABELS,
@@ -27,6 +28,79 @@ interface MonthlyRecordTableProps {
   onManageExaminees: () => void;
   canEdit?: boolean;
   highlightExamineeId?: string | null;
+  /** Opens the details page of one score cell. */
+  onOpenCell?: (row: MonthlyRecordRow, slot: SheetSlot) => void;
+}
+
+function ScoreCell({
+  row,
+  slot,
+  canEdit,
+  onSaveRecord,
+  onOpenCell,
+  tone = 'stone',
+}: {
+  row: MonthlyRecordRow;
+  slot: SheetSlot;
+  canEdit: boolean;
+  onSaveRecord: MonthlyRecordTableProps['onSaveRecord'];
+  onOpenCell?: MonthlyRecordTableProps['onOpenCell'];
+  tone?: 'stone' | 'amber';
+}) {
+  const value = row[slot];
+  const label = `${row.examinee.name} — ${SHEET_SLOT_LABELS[slot]}`;
+  const textTone = tone === 'amber' ? 'text-amber-900' : 'text-stone-800';
+
+  if (!canEdit) {
+    const content =
+      value === null ? (
+        <span className="font-normal text-stone-300">—</span>
+      ) : (
+        formatNumber(value)
+      );
+    if (!onOpenCell) {
+      return (
+        <div className={cn('flex h-9 w-full min-w-14 items-center justify-center text-center text-sm font-bold tabular-nums', textTone)}>
+          {content}
+        </div>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => onOpenCell(row, slot)}
+        aria-label={`تفاصيل ${label}`}
+        title="عرض تفاصيل الاختبار"
+        className={cn(
+          'flex h-9 w-full min-w-14 items-center justify-center rounded-lg text-center text-sm font-bold tabular-nums underline-offset-4 transition hover:bg-teal-50 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500',
+          textTone,
+        )}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <div className="group/cell relative">
+      <EditableNumberCell
+        value={value}
+        label={label}
+        onSave={(next) => onSaveRecord(row.id, { [slot]: next })}
+      />
+      {onOpenCell ? (
+        <button
+          type="button"
+          onClick={() => onOpenCell(row, slot)}
+          aria-label={`تفاصيل ${label}`}
+          title="عرض تفاصيل الاختبار"
+          className="absolute -top-1 end-0 grid h-5 w-5 place-items-center rounded-md border border-stone-200 bg-white text-teal-700 shadow-sm transition hover:bg-teal-50 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 sm:opacity-0 sm:group-hover/cell:opacity-100"
+        >
+          <ScrollText className="h-3 w-3" />
+        </button>
+      ) : null}
+    </div>
+  );
 }
 
 function initialOf(name: string): string {
@@ -63,6 +137,7 @@ export function MonthlyRecordTable({
   onManageExaminees,
   canEdit = true,
   highlightExamineeId,
+  onOpenCell,
 }: MonthlyRecordTableProps) {
   if (rows.length === 0) {
     return (
@@ -225,42 +300,25 @@ export function MonthlyRecordTable({
 
                   {weekSlots.map((slot) => (
                     <td key={slot} className="px-0.5 py-1.5 sm:px-1.5 sm:py-2">
-                      {canEdit ? (
-                        <EditableNumberCell
-                          value={row[slot]}
-                          label={`${row.examinee.name} — ${SHEET_SLOT_LABELS[slot]}`}
-                          onSave={(value) => onSaveRecord(row.id, { [slot]: value })}
-                        />
-                      ) : (
-                        <div className="h-9 w-full min-w-14 flex items-center justify-center text-center text-sm font-bold tabular-nums text-stone-800">
-                          {row[slot] === null ? (
-                            <span className="text-stone-300 font-normal">—</span>
-                          ) : (
-                            formatNumber(row[slot])
-                          )}
-                        </div>
-                      )}
+                      <ScoreCell
+                        row={row}
+                        slot={slot}
+                        canEdit={canEdit}
+                        onSaveRecord={onSaveRecord}
+                        onOpenCell={onOpenCell}
+                      />
                     </td>
                   ))}
 
                   <td className="bg-amber-50/40 px-0.5 py-1.5 sm:px-1.5 sm:py-2">
-                    {canEdit ? (
-                      <EditableNumberCell
-                        value={row.monthly_exam}
-                        label={`${row.examinee.name} — ${SHEET_SLOT_LABELS.monthly_exam}`}
-                        onSave={(value) =>
-                          onSaveRecord(row.id, { monthly_exam: value })
-                        }
-                      />
-                    ) : (
-                      <div className="h-9 w-full min-w-14 flex items-center justify-center text-center text-sm font-bold tabular-nums text-amber-900">
-                        {row.monthly_exam === null ? (
-                          <span className="text-stone-300 font-normal">—</span>
-                        ) : (
-                          formatNumber(row.monthly_exam)
-                        )}
-                      </div>
-                    )}
+                    <ScoreCell
+                      row={row}
+                      slot="monthly_exam"
+                      canEdit={canEdit}
+                      onSaveRecord={onSaveRecord}
+                      onOpenCell={onOpenCell}
+                      tone="amber"
+                    />
                   </td>
 
                   <td className="px-0.5 py-1.5 text-center sm:px-2 sm:py-2">
@@ -313,8 +371,8 @@ export function MonthlyRecordTable({
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" />
         <p>
           {canEdit
-            ? 'المجموع = مجموع الأسابيع المسجّلة − أعلى أسبوع + درجة المراجعة الشهرية. ويُحسب المبلغ تلقائيًا من المجموع. تقبل خانات الدرجات الكسور العشرية، وتُحفظ عند مغادرة الخانة أو الضغط على Enter.'
-            : 'وضع استعراض النتائج: الدرجات والمبالغ معروضة للاطلاع فقط (المجموع = مجموع الأسابيع − أعلى أسبوع + المراجعة الشهرية).'}
+            ? 'المجموع = مجموع الأسابيع المسجّلة − أعلى أسبوع + درجة المراجعة الشهرية. ويُحسب المبلغ تلقائيًا من المجموع. تقبل خانات الدرجات الكسور العشرية، وتُحفظ عند مغادرة الخانة أو الضغط على Enter. مرّر على الخانة واضغط أيقونة التفاصيل لعرض أسئلة الاختبار وأخطائه.'
+            : 'وضع استعراض النتائج: الدرجات والمبالغ معروضة للاطلاع فقط (المجموع = مجموع الأسابيع − أعلى أسبوع + المراجعة الشهرية). اضغط أي درجة لعرض أسئلة الاختبار وأخطائه.'}
         </p>
       </div>
     </div>

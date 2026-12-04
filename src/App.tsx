@@ -11,6 +11,7 @@ import { SetupView } from './components/SetupView/SetupView';
 import { TestingView } from './components/TestingView/TestingView';
 import { ResultsView } from './components/ResultsView/ResultsView';
 import { MonthlySheetView } from './components/MonthlySheet/MonthlySheetView';
+import { RecitationView } from './components/Recitation/RecitationView';
 import { UsageGuideModal } from './components/Help/UsageGuideModal';
 import { LoginModal } from './components/Auth/LoginModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -82,10 +83,11 @@ function AppContent() {
         className="mx-auto w-full max-w-7xl px-4 py-5 focus:outline-none sm:px-6 sm:py-7 lg:px-8"
       >
         <div
-          key={workspace === 'monthly' ? 'monthly' : engine.phase}
+          key={workspace === 'test' ? engine.phase : workspace}
           className="screen-enter"
         >
           {workspace === 'monthly' ? <MonthlySheetView /> : null}
+          {workspace === 'recitation' ? <RecitationView /> : null}
 
           {workspace === 'test' && engine.phase === 'setup' ? (
             <SetupView

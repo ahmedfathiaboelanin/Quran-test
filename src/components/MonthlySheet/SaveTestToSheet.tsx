@@ -41,6 +41,7 @@ import {
   SHEET_SLOT_LABELS,
 } from '../../types/monthlySheet';
 import { cn, formatNumber } from '../../utils/helpers';
+import { buildTestSessionDetails } from '../../utils/testDetails';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Toast } from '../ui/Toast';
@@ -236,6 +237,7 @@ export function SaveTestToSheet({
   const buildTarget = (): QueuedTestTarget => ({
     slot,
     score: summary.totalPoints,
+    details: buildTestSessionDetails(summary),
     ...(examineeId ? { examineeId } : {}),
     ...(examineeName ? { examineeName } : {}),
     ...(selectedSheetId ? { sheetId: selectedSheetId } : {}),
