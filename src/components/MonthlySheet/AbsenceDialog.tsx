@@ -4,10 +4,7 @@ import { CircleCheck, LoaderCircle, UserX, X } from 'lucide-react';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import type { SheetSlot, TestAbsence } from '../../types/monthlySheet';
 import { SHEET_SLOT_LABELS } from '../../types/monthlySheet';
-import {
-  EXCUSED_ABSENCE_FINE,
-  UNEXCUSED_ABSENCE_FINE,
-} from '../../utils/absences';
+import type { FineRules } from '../../utils/absences';
 import { cn, formatNumber } from '../../utils/helpers';
 import { Button } from '../ui/Button';
 
@@ -21,6 +18,7 @@ export interface AbsenceTarget {
 
 interface AbsenceDialogProps {
   target: AbsenceTarget | null;
+  rules: FineRules;
   onClose: () => void;
   onSave: (input: { excused: boolean; reason: string }) => Promise<void>;
   /** Removes the absence: the examinee was present. */
@@ -28,7 +26,7 @@ interface AbsenceDialogProps {
 }
 
 /** Marks one monthly cell absent, with or without an excuse. */
-export function AbsenceDialog({ target, onClose, onSave, onClear }: AbsenceDialogProps) {
+export function AbsenceDialog({ target, rules, onClose, onSave, onClear }: AbsenceDialogProps) {
   const ids = useId();
   const open = target !== null;
   const containerRef = useDialogFocus(open, onClose);
@@ -64,13 +62,16 @@ export function AbsenceDialog({ target, onClose, onSave, onClear }: AbsenceDialo
     {
       value: false,
       label: 'بدون عذر',
-      hint: `غرامة ${formatNumber(UNEXCUSED_ABSENCE_FINE)}`,
+      hint: `غرامة ${formatNumber(rules.unexcusedFine)}`,
       active: 'border-rose-400 bg-rose-50 text-rose-800',
     },
     {
       value: true,
       label: 'بعذر',
-      hint: `أول مرة في الشهر مجانًا، ثم ${formatNumber(EXCUSED_ABSENCE_FINE)}`,
+      hint:
+        rules.freeExcused > 0
+          ? `أول ${rules.freeExcused === 1 ? 'مرة' : `${formatNumber(rules.freeExcused)} مرات`} في الشهر مجانًا، ثم ${formatNumber(rules.excusedFine)}`
+          : `غرامة ${formatNumber(rules.excusedFine)}`,
       active: 'border-amber-400 bg-amber-50 text-amber-900',
     },
   ] as const;

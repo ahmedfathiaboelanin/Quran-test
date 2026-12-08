@@ -7,6 +7,7 @@ import {
   LoaderCircle,
   LogIn,
   RefreshCcw,
+  Settings2,
   ShieldAlert,
   TriangleAlert,
   User,
@@ -30,13 +31,16 @@ import {
   calculateMonthlyAmount,
   calculateTotalMistakes,
 } from '../../utils/monthlyRecords';
-import { calculateAbsenceFine } from '../../utils/absences';
+import { calculateAbsenceFine, describeFineRules } from '../../utils/absences';
 import { cn, formatNumber } from '../../utils/helpers';
 import { Button } from '../ui/Button';
 import { Toast } from '../ui/Toast';
 import { AbsenceDialog } from './AbsenceDialog';
 import type { AbsenceTarget } from './AbsenceDialog';
 import { CreateSheetDialog } from './CreateSheetDialog';
+import { FineSettingsDialog } from './FineSettingsDialog';
+import { FineSummaryCard } from './FineSummaryCard';
+import type { FineLine } from './FineSummaryCard';
 import { ManageExamineesDialog } from './ManageExamineesDialog';
 import { MonthlyRecordTable } from './MonthlyRecordTable';
 import { TestDetailsDialog } from './TestDetailsDialog';
@@ -171,8 +175,10 @@ function TableSkeleton() {
 }
 
 export function MonthlySheetView() {
-  const data = useMonthlyData();
+  const data = useMonthlyData({ withRecitations: true });
   const { user, isAdmin, isExaminee, setLoginOpen } = useAuth();
+  const [finesOpen, setFinesOpen] = useState(false);
+  const [detailsRow, setDetailsRow] = useState<MonthlyRecordRow | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [fifthUpdating, setFifthUpdating] = useState(false);
@@ -212,9 +218,35 @@ export function MonthlySheetView() {
     [data.absences, data.absencesAvailable],
   );
 
+  /** Test and recitation absences of one examinee, with their fines. */
+  const finesFor = useCallback(
+    (row: MonthlyRecordRow) => {
+      const isAccountable = row.examinee?.is_accountable !== false;
+      const testAbsences = data.absences.filter(
+        (absence) => absence.examinee_id === row.examinee_id && row[absence.slot] === null,
+      );
+      const recitations = data.recitations.filter(
+        (record) => record.examinee_id === row.examinee_id,
+      );
+      const recitationAbsences = recitations.filter((record) => !record.attended);
+      return {
+        isAccountable,
+        testAbsences,
+        recitations,
+        recitationAbsences,
+        test: calculateAbsenceFine(testAbsences, isAccountable, data.fineRules),
+        recitation: calculateAbsenceFine(recitationAbsences, isAccountable, data.fineRules),
+      };
+    },
+    [data.absences, data.fineRules, data.recitations],
+  );
+
   const openCell = useCallback(
     (row: MonthlyRecordRow, slot: SheetSlot) => {
       if (!data.selectedSheet) return;
+      const fines = finesFor(row);
+      const absence = fines.testAbsences.find((item) => item.slot === slot) ?? null;
+      setDetailsRow(row);
       setDetailsTarget({
         sheetId: data.selectedSheet.id,
         sheetTitle: data.selectedSheet.title,
@@ -222,10 +254,47 @@ export function MonthlySheetView() {
         examineeName: row.examinee.name,
         slot,
         score: row[slot],
+        absence,
+        absenceFine: fines.test.bySlot[slot] ?? 0,
+        recitation:
+          slot === 'monthly_exam'
+            ? undefined
+            : fines.recitations.find((record) => record.slot === slot) ?? null,
+        recitationFine: fines.recitation.bySlot[slot] ?? 0,
+        isAccountable: fines.isAccountable,
       });
     },
-    [data.selectedSheet],
+    [data.selectedSheet, finesFor],
   );
+
+  const myRow = useMemo(
+    () =>
+      isExaminee && user?.examineeId
+        ? data.rows.find((row) => row.examinee_id === user.examineeId) ?? null
+        : null,
+    [data.rows, isExaminee, user?.examineeId],
+  );
+  const myFines = useMemo(() => {
+    if (!myRow) return null;
+    const fines = finesFor(myRow);
+    const lines: FineLine[] = [
+      ...fines.testAbsences.map((absence) => ({
+        source: 'test' as const,
+        slot: absence.slot,
+        excused: absence.excused,
+        reason: absence.reason,
+        autoMarked: absence.auto_marked,
+      })),
+      ...fines.recitationAbsences.map((record) => ({
+        source: 'recitation' as const,
+        slot: record.slot,
+        excused: record.excused,
+        reason: record.notes,
+        autoMarked: record.auto_marked,
+      })),
+    ];
+    return { ...fines, lines };
+  }, [finesFor, myRow]);
 
   const activeExaminees = data.examinees.filter(
     (examinee) => examinee.is_active,
@@ -236,16 +305,9 @@ export function MonthlySheetView() {
         const isAccountable = row.examinee?.is_accountable !== false;
         const mistakes = calculateTotalMistakes(row);
         const amount = calculateMonthlyAmount(mistakes, isAccountable);
-        const fines = calculateAbsenceFine(
-          data.absences.filter(
-            (absence) =>
-              absence.examinee_id === row.examinee_id && row[absence.slot] === null,
-          ),
-          isAccountable,
-        );
-        return sum + amount + fines.fine;
+        return sum + amount + finesFor(row).test.fine;
       }, 0),
-    [data.absences, data.rows],
+    [data.rows, finesFor],
   );
   const totalMistakes = useMemo(
     () =>
@@ -342,6 +404,15 @@ export function MonthlySheetView() {
               <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
                 {isAdmin ? (
                   <>
+                    <Button
+                      variant="secondary"
+                      onClick={() => setFinesOpen(true)}
+                      disabled={data.loading}
+                      className="border-white/25 bg-white/15 text-white hover:border-white/40 hover:bg-white/25 hover:text-white"
+                    >
+                      <Settings2 className="h-4 w-4" />
+                      إعدادات الغرامات
+                    </Button>
                     <Button
                       variant="secondary"
                       onClick={() => setManageOpen(true)}
@@ -466,7 +537,7 @@ export function MonthlySheetView() {
               <div className="flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900">
                 <User className="h-4 w-4 shrink-0 text-amber-700" />
                 <p>
-                  أهلاً بك <strong>{user?.name}</strong>. أنت الآن في <strong>وضع استعراض النتائج (للقراءة فقط)</strong>. صفك مميّز في الجدول أدناه.
+                  أهلاً بك <strong>{user?.name}</strong>. أنت الآن في <strong>وضع استعراض النتائج (للقراءة فقط)</strong>. صفك مميّز في الجدول أدناه، واضغط أي خانة لعرض تفاصيل أسبوعها.
                 </p>
               </div>
             ) : !user ? (
@@ -482,6 +553,18 @@ export function MonthlySheetView() {
                   تسجيل الدخول
                 </Button>
               </div>
+            ) : null}
+
+            {myRow && myFines && data.selectedSheet ? (
+              <FineSummaryCard
+                sheetTitle={data.selectedSheet.title}
+                lines={myFines.lines}
+                test={myFines.test}
+                recitation={myFines.recitation}
+                isAccountable={myFines.isAccountable}
+                rulesText={describeFineRules(data.fineRules, formatNumber)}
+                onOpenSlot={(slot) => openCell(myRow, slot)}
+              />
             ) : null}
 
             <section className="rounded-xl border border-stone-300/70 bg-[#fbf7ee] p-4 shadow-[0_18px_40px_-34px_rgba(24,37,31,0.45)]">
@@ -587,6 +670,7 @@ export function MonthlySheetView() {
                 onOpenCell={openCell}
                 absences={data.absences}
                 onOpenAbsence={isAdmin ? openAbsence : undefined}
+                fineRules={data.fineRules}
               />
             )}
           </>
@@ -599,10 +683,34 @@ export function MonthlySheetView() {
         onCreate={handleCreateSheet}
       />
 
-      <TestDetailsDialog target={detailsTarget} onClose={closeDetails} />
+      <TestDetailsDialog
+        target={detailsTarget}
+        onClose={closeDetails}
+        onEditAbsence={
+          isAdmin && detailsRow && detailsTarget
+            ? () => {
+                const slot = detailsTarget.slot;
+                closeDetails();
+                openAbsence(detailsRow, slot);
+              }
+            : undefined
+        }
+      />
+
+      <FineSettingsDialog
+        open={finesOpen}
+        rules={data.fineRules}
+        available={data.fineRulesAvailable}
+        onClose={() => setFinesOpen(false)}
+        onSave={async (rules) => {
+          await data.saveFineRules(rules);
+          setToast({ message: 'تم حفظ إعدادات الغرامات.', tone: 'success' });
+        }}
+      />
 
       <AbsenceDialog
         target={absenceCell?.target ?? null}
+        rules={data.fineRules}
         onClose={closeAbsence}
         onSave={async ({ excused, reason }) => {
           if (!absenceCell) return;

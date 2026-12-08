@@ -20,7 +20,16 @@ import {
   fetchTestAbsences,
   saveTestAbsence,
 } from '../services/absenceService';
-import { isMissingTableError } from '../services/testSessionService';
+import {
+  fetchRecitations,
+  isMissingTableError,
+} from '../services/testSessionService';
+import {
+  fetchFineRules,
+  getCachedFineRules,
+  saveFineRules as persistFineRules,
+} from '../services/settingsService';
+import type { FineRules } from '../utils/absences';
 import {
   deleteExamineeAccount,
   registerExamineeAccount,
@@ -35,6 +44,7 @@ import type {
   MonthlyRecordRow,
   MonthlySheet,
   MonthlySheetInput,
+  RecitationRecord,
   SheetSlot,
   TestAbsence,
   TestAbsenceInput,
@@ -57,6 +67,13 @@ export interface MonthlyDataState {
   absences: TestAbsence[];
   /** False when the absences migration is not applied yet. */
   absencesAvailable: boolean;
+  /** Recitations of the selected sheet (only with `withRecitations`). */
+  recitations: RecitationRecord[];
+  /** Absence fine rules from the settings (defaults until changed). */
+  fineRules: FineRules;
+  /** False when the settings migration is not applied yet. */
+  fineRulesAvailable: boolean;
+  saveFineRules: (rules: FineRules) => Promise<FineRules>;
   loading: boolean;
   rowsLoading: boolean;
   error: string | null;
@@ -81,13 +98,19 @@ export interface MonthlyDataState {
   clearAbsence: (row: MonthlyRecordRow, slot: SheetSlot) => Promise<void>;
 }
 
-export function useMonthlyData(): MonthlyDataState {
+export function useMonthlyData(
+  options: { withRecitations?: boolean } = {},
+): MonthlyDataState {
+  const withRecitations = options.withRecitations ?? false;
   const [examinees, setExaminees] = useState<Examinee[]>([]);
   const [sheets, setSheets] = useState<MonthlySheet[]>([]);
   const [selectedSheetId, setSelectedSheetId] = useState<string | null>(null);
   const [rows, setRows] = useState<MonthlyRecordRow[]>([]);
   const [absences, setAbsences] = useState<TestAbsence[]>([]);
   const [absencesAvailable, setAbsencesAvailable] = useState(true);
+  const [recitations, setRecitations] = useState<RecitationRecord[]>([]);
+  const [fineRules, setFineRules] = useState<FineRules>(getCachedFineRules);
+  const [fineRulesAvailable, setFineRulesAvailable] = useState(true);
   const [loading, setLoading] = useState(isSupabaseConfigured);
   const [rowsLoading, setRowsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,8 +137,23 @@ export function useMonthlyData(): MonthlyDataState {
     }
   }, []);
 
+  const loadRecitations = useCallback(
+    async (sheetId: string) => {
+      if (!withRecitations) return;
+      try {
+        const next = await fetchRecitations(sheetId);
+        if (selectedSheetRef.current === sheetId) setRecitations(next);
+      } catch {
+        // Recitation is optional here (details and fine summary only).
+        if (selectedSheetRef.current === sheetId) setRecitations([]);
+      }
+    },
+    [withRecitations],
+  );
+
   const loadRows = useCallback(async (sheetId: string) => {
     void loadAbsences(sheetId);
+    void loadRecitations(sheetId);
     setRowsLoading(true);
     try {
       const nextRows = await fetchSheetRows(sheetId);
@@ -130,7 +168,7 @@ export function useMonthlyData(): MonthlyDataState {
         setRowsLoading(false);
       }
     }
-  }, [loadAbsences]);
+  }, [loadAbsences, loadRecitations]);
 
   const load = useCallback(async () => {
     if (!isSupabaseConfigured) {
@@ -140,6 +178,14 @@ export function useMonthlyData(): MonthlyDataState {
 
     setLoading(true);
     setError(null);
+    fetchFineRules()
+      .then((result) => {
+        setFineRules(result.rules);
+        setFineRulesAvailable(result.available);
+      })
+      .catch(() => {
+        // Keep the cached rules; fines still show with the last known values.
+      });
     try {
       const [nextExaminees, nextSheets] = await Promise.all([
         fetchExaminees(),
@@ -170,11 +216,13 @@ export function useMonthlyData(): MonthlyDataState {
     if (!selectedSheetId) {
       setRows([]);
       setAbsences([]);
+      setRecitations([]);
       return;
     }
 
     setRows([]);
     setAbsences([]);
+    setRecitations([]);
     void loadRows(selectedSheetId);
   }, [loadRows, selectedSheetId]);
 
@@ -373,6 +421,13 @@ export function useMonthlyData(): MonthlyDataState {
     }
   }, [loadAbsences]);
 
+  const saveFineRules = useCallback(async (next: FineRules) => {
+    const saved = await persistFineRules(next);
+    setFineRules(saved);
+    setFineRulesAvailable(true);
+    return saved;
+  }, []);
+
   const refresh = useCallback(async () => {
     await load();
     if (selectedSheetId) {
@@ -389,6 +444,10 @@ export function useMonthlyData(): MonthlyDataState {
     rows,
     absences,
     absencesAvailable,
+    recitations,
+    fineRules,
+    fineRulesAvailable,
+    saveFineRules,
     loading,
     rowsLoading,
     error,

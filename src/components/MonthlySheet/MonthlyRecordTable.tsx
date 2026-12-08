@@ -16,7 +16,8 @@ import {
   calculateTotalMistakes,
   getDroppedWeek,
 } from '../../utils/monthlyRecords';
-import { calculateAbsenceFine } from '../../utils/absences';
+import { DEFAULT_FINE_RULES, calculateAbsenceFine, describeFineRules } from '../../utils/absences';
+import type { FineRules } from '../../utils/absences';
 import { Button } from '../ui/Button';
 import { EditableNumberCell } from './EditableNumberCell';
 
@@ -36,6 +37,7 @@ interface MonthlyRecordTableProps {
   absences?: TestAbsence[];
   /** Opens the absence editor of one cell (examiner only). */
   onOpenAbsence?: (row: MonthlyRecordRow, slot: SheetSlot) => void;
+  fineRules?: FineRules;
 }
 
 function AbsenceChip({
@@ -118,7 +120,13 @@ function ScoreCell({
         absence={absence}
         fine={fine}
         label={label}
-        onOpen={canEdit && onOpenAbsence ? () => onOpenAbsence(row, slot) : undefined}
+        onOpen={
+          onOpenCell
+            ? () => onOpenCell(row, slot)
+            : canEdit && onOpenAbsence
+              ? () => onOpenAbsence(row, slot)
+              : undefined
+        }
       />
     );
   }
@@ -223,6 +231,7 @@ export function MonthlyRecordTable({
   onOpenCell,
   absences = [],
   onOpenAbsence,
+  fineRules = DEFAULT_FINE_RULES,
 }: MonthlyRecordTableProps) {
   if (rows.length === 0) {
     return (
@@ -328,7 +337,7 @@ export function MonthlyRecordTable({
                 (absence) => absence.examinee_id === row.examinee_id && row[absence.slot] === null,
               );
               const absenceBySlot = new Map(rowAbsences.map((absence) => [absence.slot, absence]));
-              const fines = calculateAbsenceFine(rowAbsences, isAccountable);
+              const fines = calculateAbsenceFine(rowAbsences, isAccountable, fineRules);
               const amount = scoreAmount + fines.fine;
               const cellProps = (slot: SheetSlot) => ({
                 absence: absenceBySlot.get(slot),
@@ -479,7 +488,7 @@ export function MonthlyRecordTable({
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" />
         <p>
           {canEdit
-            ? 'المجموع = مجموع الأسابيع المسجّلة − أعلى أسبوع + درجة المراجعة الشهرية. ويُحسب المبلغ تلقائيًا من المجموع ومنه غرامات الغياب (بدون عذر ٢٠٠، بعذر: أول مرة مجانًا ثم ٥٠). مرّر على الخانة واضغط أيقونة الغياب لتسجيله؛ وإذا سُجّلت درجة أسبوع وقبله أسابيع فارغة تُسجّل غيابًا بدون عذر تلقائيًا (تظهر بعلامة *). تقبل خانات الدرجات الكسور العشرية، وتُحفظ عند مغادرة الخانة أو الضغط على Enter. مرّر على الخانة واضغط أيقونة التفاصيل لعرض أسئلة الاختبار وأخطائه.'
+            ? `المجموع = مجموع الأسابيع المسجّلة − أعلى أسبوع + درجة المراجعة الشهرية. ويُحسب المبلغ تلقائيًا من المجموع ومنه غرامات الغياب (${describeFineRules(fineRules, formatNumber)}). اضغط خانة الغياب لعرض تفاصيله. مرّر على الخانة واضغط أيقونة الغياب لتسجيله؛ وإذا سُجّلت درجة أسبوع وقبله أسابيع فارغة تُسجّل غيابًا بدون عذر تلقائيًا (تظهر بعلامة *). تقبل خانات الدرجات الكسور العشرية، وتُحفظ عند مغادرة الخانة أو الضغط على Enter. مرّر على الخانة واضغط أيقونة التفاصيل لعرض أسئلة الاختبار وأخطائه.`
             : 'وضع استعراض النتائج: الدرجات والمبالغ معروضة للاطلاع فقط (المجموع = مجموع الأسابيع − أعلى أسبوع + المراجعة الشهرية، والمبلغ يشمل غرامات الغياب). اضغط أي درجة لعرض أسئلة الاختبار وأخطائه.'}
         </p>
       </div>

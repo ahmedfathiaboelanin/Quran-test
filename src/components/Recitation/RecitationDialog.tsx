@@ -20,6 +20,8 @@ import type {
 import { SHEET_SLOT_LABELS } from '../../types/monthlySheet';
 import { cn, formatNumber } from '../../utils/helpers';
 import { formatPoints } from '../../utils/scoring';
+import { DEFAULT_FINE_RULES } from '../../utils/absences';
+import type { FineRules } from '../../utils/absences';
 import { Button } from '../ui/Button';
 import {
   DetailPanel,
@@ -35,11 +37,15 @@ export interface RecitationTarget {
   examineeName: string;
   slot: RecitationSlot;
   record: RecitationRecord | null;
+  /** Fine of this week's absence (negative, or 0). */
+  fine?: number;
+  isAccountable?: boolean;
 }
 
 interface RecitationDialogProps {
   target: RecitationTarget | null;
   canEdit: boolean;
+  fineRules?: FineRules;
   onClose: () => void;
   onSave: (input: RecitationInput) => Promise<void>;
   onDelete: (record: RecitationRecord) => Promise<void>;
@@ -132,6 +138,7 @@ function Stepper({
 export function RecitationDialog({
   target,
   canEdit,
+  fineRules = DEFAULT_FINE_RULES,
   onClose,
   onSave,
   onDelete,
@@ -268,6 +275,15 @@ export function RecitationDialog({
               {record.auto_marked ? (
                 <span className="text-[11px] font-semibold opacity-80">(سُجّل تلقائيًا)</span>
               ) : null}
+              {!record.attended ? (
+                <span className="ms-auto text-xs font-extrabold tabular-nums" dir="ltr">
+                  {target?.isAccountable === false
+                    ? 'معفي'
+                    : (target?.fine ?? 0) < 0
+                      ? `−${formatNumber(Math.abs(target?.fine ?? 0))}`
+                      : 'بدون غرامة'}
+                </span>
+              ) : null}
             </div>
             <div className="rounded-xl border border-stone-200 bg-white px-4 py-3">
               <p className="text-[11px] font-semibold text-stone-500">المقدار</p>
@@ -327,8 +343,15 @@ export function RecitationDialog({
               <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="نوع الغياب">
                 {(
                   [
-                    [false, 'بدون عذر', 'غرامة ٢٠٠', 'border-rose-400 bg-rose-50 text-rose-800'],
-                    [true, 'بعذر', 'أول مرة في الشهر مجانًا، ثم ٥٠', 'border-amber-400 bg-amber-50 text-amber-900'],
+                    [false, 'بدون عذر', `غرامة ${formatNumber(fineRules.unexcusedFine)}`, 'border-rose-400 bg-rose-50 text-rose-800'],
+                    [
+                      true,
+                      'بعذر',
+                      fineRules.freeExcused > 0
+                        ? `أول ${fineRules.freeExcused === 1 ? 'مرة' : `${formatNumber(fineRules.freeExcused)} مرات`} في الشهر مجانًا، ثم ${formatNumber(fineRules.excusedFine)}`
+                        : `غرامة ${formatNumber(fineRules.excusedFine)}`,
+                      'border-amber-400 bg-amber-50 text-amber-900',
+                    ],
                   ] as const
                 ).map(([value, label, hint, activeClass]) => (
                   <button

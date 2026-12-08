@@ -1,18 +1,27 @@
 import { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  BookOpenCheck,
   BookOpenText,
   CalendarDays,
   CircleCheck,
   LoaderCircle,
   NotebookPen,
+  Pencil,
   Printer,
+  UserX,
 } from 'lucide-react';
 import {
   fetchTestSession,
   isMissingTableError,
 } from '../../services/testSessionService';
-import type { SheetSlot, TestSession, TestSessionQuestion } from '../../types/monthlySheet';
+import type {
+  RecitationRecord,
+  SheetSlot,
+  TestAbsence,
+  TestSession,
+  TestSessionQuestion,
+} from '../../types/monthlySheet';
 import { SHEET_SLOT_LABELS } from '../../types/monthlySheet';
 import { cn, formatNumber } from '../../utils/helpers';
 import { formatPoints } from '../../utils/scoring';
@@ -28,11 +37,168 @@ export interface TestDetailsTarget {
   slot: SheetSlot;
   /** Score currently shown in the table cell. */
   score: number | null;
+  /** Test absence of this cell, if any. */
+  absence?: TestAbsence | null;
+  /** Fine of that absence (negative, or 0). */
+  absenceFine?: number;
+  /**
+   * Recitation of the same week. `undefined` hides the section (monthly exam,
+   * or recitation not loaded); `null` means nothing was recorded.
+   */
+  recitation?: RecitationRecord | null;
+  recitationFine?: number;
+  /** False for exempt examinees: fines show as exempt. */
+  isAccountable?: boolean;
 }
 
 interface TestDetailsDialogProps {
   target: TestDetailsTarget | null;
   onClose: () => void;
+  /** Examiner only: opens the absence editor of this cell. */
+  onEditAbsence?: () => void;
+}
+
+function formatFine(fine: number): string {
+  return fine < 0 ? `−${formatNumber(Math.abs(fine))}` : 'بدون غرامة';
+}
+
+function AbsenceCard({
+  excused,
+  reason,
+  fine,
+  autoMarked,
+  isAccountable,
+  autoNote,
+  onEdit,
+}: {
+  excused: boolean;
+  reason: string;
+  fine: number;
+  autoMarked: boolean;
+  isAccountable: boolean;
+  autoNote: string;
+  onEdit?: () => void;
+}) {
+  return (
+    <div
+      className={cn(
+        'rounded-xl border p-4',
+        excused ? 'border-amber-200 bg-amber-50' : 'border-rose-200 bg-rose-50',
+      )}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span
+            className={cn(
+              'grid h-9 w-9 place-items-center rounded-lg',
+              excused ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-700',
+            )}
+          >
+            <UserX className="h-4 w-4" />
+          </span>
+          <div>
+            <p className={cn('text-sm font-bold', excused ? 'text-amber-900' : 'text-rose-800')}>
+              {excused ? 'غائب بعذر' : 'غائب بدون عذر'}
+            </p>
+            {reason ? <p className="text-xs text-stone-600">العذر: {reason}</p> : null}
+          </div>
+        </div>
+        <div className="text-center">
+          <p className="text-[10px] font-semibold text-stone-500">الغرامة</p>
+          <p
+            dir={fine < 0 ? 'ltr' : undefined}
+            className={cn(
+              'text-lg font-extrabold tabular-nums',
+              fine < 0 ? 'text-rose-700' : 'text-emerald-700',
+            )}
+          >
+            {isAccountable ? formatFine(fine) : 'معفي'}
+          </p>
+        </div>
+      </div>
+      {isAccountable && excused && fine === 0 ? (
+        <p className="mt-2 text-[11px] text-amber-900">غياب بعذر بدون غرامة (من المرات المجانية في الشهر).</p>
+      ) : null}
+      {autoMarked ? (
+        <p className="mt-2 text-[11px] leading-5 text-stone-600">{autoNote}</p>
+      ) : null}
+      {onEdit ? (
+        <Button size="sm" variant="secondary" className="mt-3 print:hidden" onClick={onEdit}>
+          <Pencil className="h-3.5 w-3.5" />
+          تعديل الغياب أو إضافة عذر
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function RecitationSection({
+  recitation,
+  fine,
+  isAccountable,
+}: {
+  recitation: RecitationRecord | null;
+  fine: number;
+  isAccountable: boolean;
+}) {
+  return (
+    <section className="space-y-3">
+      <h3 className="flex items-center gap-1.5 text-base font-bold text-stone-900">
+        <BookOpenCheck className="h-4 w-4 text-teal-700" />
+        السرد في هذا الأسبوع
+      </h3>
+      {recitation === null ? (
+        <p className="rounded-xl border border-dashed border-stone-300 bg-white/60 px-4 py-5 text-center text-sm text-stone-500">
+          لم يُسجَّل سرد في هذا الأسبوع.
+        </p>
+      ) : !recitation.attended ? (
+        <AbsenceCard
+          excused={recitation.excused}
+          reason={recitation.notes}
+          fine={fine}
+          autoMarked={recitation.auto_marked}
+          isAccountable={isAccountable}
+          autoNote="سُجّل هذا الغياب تلقائيًا لأن سرد أسبوع لاحق سُجّل قبله."
+        />
+      ) : (
+        <div className="space-y-2.5 rounded-xl border border-stone-200 bg-white p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold text-stone-500">المقدار المسرود</p>
+              <p className="text-base font-bold text-stone-900">{recitation.portion || '—'}</p>
+              {recitation.recited_on ? (
+                <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-stone-500">
+                  <CalendarDays className="h-3 w-3" />
+                  {formatSessionDate(recitation.recited_on)}
+                </p>
+              ) : null}
+            </div>
+            <span
+              className={cn(
+                'rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums ring-1',
+                recitation.score === 0
+                  ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
+                  : 'bg-rose-50 text-rose-800 ring-rose-200',
+              )}
+            >
+              {formatPoints(recitation.score ?? 0)} درجة
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <StatTile label="ردود خاطئة" value={formatNumber(recitation.response_mistakes)} tone="rose" />
+            <StatTile label="تنبيهات" value={formatNumber(recitation.prompt_mistakes)} tone="amber" />
+            <StatTile label="تردد" value={formatNumber(recitation.hesitations)} />
+          </div>
+          {recitation.notes ? (
+            <p className="flex items-start gap-1.5 rounded-lg bg-amber-50/70 px-2.5 py-1.5 text-xs leading-5 text-amber-900">
+              <NotebookPen className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              {recitation.notes}
+            </p>
+          ) : null}
+        </div>
+      )}
+    </section>
+  );
 }
 
 type LoadState =
@@ -146,7 +312,7 @@ function QuestionCard({ question }: { question: TestSessionQuestion }) {
   );
 }
 
-export function TestDetailsDialog({ target, onClose }: TestDetailsDialogProps) {
+export function TestDetailsDialog({ target, onClose, onEditAbsence }: TestDetailsDialogProps) {
   const [state, setState] = useState<LoadState>({ status: 'loading' });
   const [filter, setFilter] = useState<'all' | 'mistakes'>('all');
 
@@ -184,6 +350,11 @@ export function TestDetailsDialog({ target, onClose }: TestDetailsDialogProps) {
       ? mistakeQuestions
       : details.questions
     : [];
+  const absence = target?.absence ?? null;
+  const isAccountable = target?.isAccountable !== false;
+  const weekFine =
+    (absence ? target?.absenceFine ?? 0 : 0) +
+    (target?.recitation && !target.recitation.attended ? target.recitationFine ?? 0 : 0);
   const scoreEdited =
     session !== null && target?.score !== null && target?.score !== undefined &&
     Math.abs(target.score - session.score) > 0.001;
@@ -204,10 +375,15 @@ export function TestDetailsDialog({ target, onClose }: TestDetailsDialogProps) {
         ) : null
       }
       aside={
-        <ScoreBadge
-          label="الدرجة"
-          value={shownScore === null ? '—' : formatPoints(shownScore)}
-        />
+        <div className="flex gap-2">
+          <ScoreBadge
+            label="الدرجة"
+            value={absence ? 'غائب' : shownScore === null ? '—' : formatPoints(shownScore)}
+          />
+          {isAccountable && weekFine < 0 ? (
+            <ScoreBadge label="غرامة الأسبوع" value={formatFine(weekFine)} />
+          ) : null}
+        </div>
       }
       footer={
         details ? (
@@ -220,6 +396,20 @@ export function TestDetailsDialog({ target, onClose }: TestDetailsDialogProps) {
         ) : null
       }
     >
+      {absence ? (
+        <div className="mb-5">
+          <AbsenceCard
+            excused={absence.excused}
+            reason={absence.reason}
+            fine={target?.absenceFine ?? 0}
+            autoMarked={absence.auto_marked}
+            isAccountable={isAccountable}
+            autoNote="سُجّل هذا الغياب تلقائيًا لأن درجة أسبوع لاحق سُجّلت قبله، ويبقى بدون عذر حتى يضيف المختبر العذر."
+            onEdit={onEditAbsence}
+          />
+        </div>
+      ) : null}
+
       {state.status === 'loading' ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-stone-500">
           <LoaderCircle className="h-4 w-4 animate-spin text-teal-600" />
@@ -244,7 +434,7 @@ export function TestDetailsDialog({ target, onClose }: TestDetailsDialogProps) {
         </div>
       ) : null}
 
-      {state.status === 'ready' && !details ? (
+      {state.status === 'ready' && !details && !absence ? (
         <div className="rounded-xl border border-dashed border-stone-300 bg-white/60 px-5 py-12 text-center">
           <BookOpenText className="mx-auto h-9 w-9 text-stone-300" />
           <p className="mt-3 text-sm font-bold text-stone-800">
@@ -309,6 +499,15 @@ export function TestDetailsDialog({ target, onClose }: TestDetailsDialogProps) {
               ))}
             </ol>
           )}
+        </div>
+      ) : null}
+      {target && target.recitation !== undefined ? (
+        <div className="mt-6 border-t border-stone-200 pt-5">
+          <RecitationSection
+            recitation={target.recitation}
+            fine={target.recitationFine ?? 0}
+            isAccountable={isAccountable}
+          />
         </div>
       ) : null}
     </DetailPanel>

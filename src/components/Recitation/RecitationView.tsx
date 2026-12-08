@@ -25,7 +25,8 @@ import {
   SHEET_SLOT_LABELS,
   SHEET_SLOT_SHORT_LABELS,
 } from '../../types/monthlySheet';
-import { calculateAbsenceFine } from '../../utils/absences';
+import { calculateAbsenceFine, describeFineRules } from '../../utils/absences';
+import type { FineRules } from '../../utils/absences';
 import { cn, formatNumber } from '../../utils/helpers';
 import { formatPoints } from '../../utils/scoring';
 import { Button } from '../ui/Button';
@@ -48,12 +49,14 @@ const cellKey = (examineeId: string, slot: RecitationSlot) => `${examineeId}:${s
 function recitationFine(
   examineeRecords: RecitationRecord[],
   isAccountable: boolean,
+  rules: FineRules,
 ) {
   return calculateAbsenceFine(
     examineeRecords
       .filter((record) => !record.attended)
       .map((record) => ({ slot: record.slot, excused: record.excused })),
     isAccountable,
+    rules,
   );
 }
 
@@ -173,6 +176,21 @@ export function RecitationView() {
     ? ALL_RECITATION_SLOTS
     : ALL_RECITATION_SLOTS.slice(0, 4);
 
+  const finesByExaminee = useMemo(() => {
+    const result = new Map<string, ReturnType<typeof recitationFine>>();
+    for (const row of data.rows) {
+      result.set(
+        row.examinee_id,
+        recitationFine(
+          records.filter((record) => record.examinee_id === row.examinee_id),
+          row.examinee.is_accountable !== false,
+          data.fineRules,
+        ),
+      );
+    }
+    return result;
+  }, [data.fineRules, data.rows, records]);
+
   const openCell = useCallback(
     (row: MonthlyRecordRow, slot: RecitationSlot) => {
       if (!sheet) return;
@@ -183,9 +201,11 @@ export function RecitationView() {
         examineeName: row.examinee.name,
         slot,
         record: byCell.get(cellKey(row.examinee_id, slot)) ?? null,
+        fine: finesByExaminee.get(row.examinee_id)?.bySlot[slot] ?? 0,
+        isAccountable: row.examinee.is_accountable !== false,
       });
     },
-    [byCell, sheet],
+    [byCell, finesByExaminee, sheet],
   );
 
   const mergeSaved = (saved: RecitationRecord[]) => {
@@ -225,20 +245,6 @@ export function RecitationView() {
   const closeTarget = useCallback(() => setTarget(null), []);
   const closeToast = useCallback(() => setToast(null), []);
 
-  const finesByExaminee = useMemo(() => {
-    const result = new Map<string, ReturnType<typeof recitationFine>>();
-    for (const row of data.rows) {
-      result.set(
-        row.examinee_id,
-        recitationFine(
-          records.filter((record) => record.examinee_id === row.examinee_id),
-          row.examinee.is_accountable !== false,
-        ),
-      );
-    }
-    return result;
-  }, [data.rows, records]);
-
   const attendanceSummary = useMemo(() => {
     const present = records.filter((record) => record.attended).length;
     const fines = [...finesByExaminee.values()].reduce((sum, item) => sum + item.fine, 0);
@@ -257,7 +263,7 @@ export function RecitationView() {
           <h2 className="mt-2 text-2xl font-bold sm:text-3xl">دفتر السرد الأسبوعي</h2>
           <p className="mt-1 max-w-2xl text-xs leading-6 text-teal-100/80 sm:text-sm">
             سجّل يوم السرد لكل مختبَر في الأسبوع: المقدار المسرود، الحضور والأخطاء.
-            الغياب بدون عذر غرامته ٢٠٠، والغياب بعذر أول مرة في الشهر مجانًا ثم ٥٠.
+            {describeFineRules(data.fineRules, formatNumber)}.
             اضغط أي خانة لعرض التفاصيل{isAdmin ? ' أو تعديلها' : ''}.
           </p>
           {sheet ? (
@@ -463,6 +469,7 @@ export function RecitationView() {
 
       <RecitationDialog
         target={target}
+        fineRules={data.fineRules}
         canEdit={isAdmin}
         onClose={closeTarget}
         onSave={handleSave}

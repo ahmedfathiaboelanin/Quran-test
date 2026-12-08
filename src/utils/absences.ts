@@ -1,12 +1,39 @@
 import { SHEET_SLOTS, WEEK_SLOTS } from '../types/monthlySheet';
 import type { SheetSlot } from '../types/monthlySheet';
 
-/** Fine for an absence without an excuse. */
-export const UNEXCUSED_ABSENCE_FINE = 200;
-/** Fine for each excused absence after the free ones. */
-export const EXCUSED_ABSENCE_FINE = 50;
-/** Excused absences per month that carry no fine. */
-export const FREE_EXCUSED_ABSENCES = 1;
+/** Editable fine rules; stored in the `app_settings` table. */
+export interface FineRules {
+  /** Fine for an absence without an excuse. */
+  unexcusedFine: number;
+  /** Fine for each excused absence after the free ones. */
+  excusedFine: number;
+  /** Excused absences per month that carry no fine. */
+  freeExcused: number;
+}
+
+export const DEFAULT_FINE_RULES: FineRules = {
+  unexcusedFine: 200,
+  excusedFine: 50,
+  freeExcused: 1,
+};
+
+/** Accepts any stored value and returns valid rules, using defaults for gaps. */
+export function normalizeFineRules(value: unknown): FineRules {
+  const source = (typeof value === 'object' && value !== null ? value : {}) as Record<
+    string,
+    unknown
+  >;
+  const pick = (key: keyof FineRules, integer = false) => {
+    const raw = Number(source[key]);
+    if (!Number.isFinite(raw) || raw < 0) return DEFAULT_FINE_RULES[key];
+    return integer ? Math.trunc(raw) : Math.round(raw * 100) / 100;
+  };
+  return {
+    unexcusedFine: pick('unexcusedFine'),
+    excusedFine: pick('excusedFine'),
+    freeExcused: pick('freeExcused', true),
+  };
+}
 
 export interface AbsenceLike {
   slot: SheetSlot;
@@ -27,16 +54,17 @@ export interface AbsenceFineSummary {
 const slotOrder = (slot: SheetSlot) => SHEET_SLOTS.indexOf(slot);
 
 /**
- * Absence fines of one examinee in one month:
+ * Absence fines of one examinee in one month (defaults shown):
  *   unexcused absence          → −200
  *   first excused absence      → free
  *   every later excused one    → −50
- * Excused absences are taken in week order, so the earliest one is the free
- * one. Exempt examinees pay nothing.
+ * Excused absences are taken in week order, so the earliest ones are the free
+ * ones. Exempt examinees pay nothing.
  */
 export function calculateAbsenceFine(
   absences: readonly AbsenceLike[],
   isAccountable = true,
+  rules: FineRules = DEFAULT_FINE_RULES,
 ): AbsenceFineSummary {
   const sorted = [...absences].sort((a, b) => slotOrder(a.slot) - slotOrder(b.slot));
   const bySlot: Partial<Record<SheetSlot, number>> = {};
@@ -48,14 +76,14 @@ export function calculateAbsenceFine(
     let fine: number;
     if (!absence.excused) {
       unexcused += 1;
-      fine = UNEXCUSED_ABSENCE_FINE;
+      fine = rules.unexcusedFine;
     } else {
       excused += 1;
-      if (freeExcused < FREE_EXCUSED_ABSENCES) {
+      if (freeExcused < rules.freeExcused) {
         freeExcused += 1;
         fine = 0;
       } else {
-        fine = EXCUSED_ABSENCE_FINE;
+        fine = rules.excusedFine;
       }
     }
     bySlot[absence.slot] = isAccountable && fine > 0 ? -fine : 0;
@@ -83,7 +111,13 @@ export function weeksToAutoMark(
   );
 }
 
-/** "−٢٠٠" style label for a fine, or "بدون غرامة". */
-export function absenceFineLabel(fine: number, format: (value: number) => string): string {
-  return fine < 0 ? `−${format(Math.abs(fine))}` : 'بدون غرامة';
+/** Short Arabic description of the rules, e.g. for hints and help text. */
+export function describeFineRules(rules: FineRules, format: (value: number) => string): string {
+  const free =
+    rules.freeExcused === 0
+      ? `الغياب بعذر غرامته ${format(rules.excusedFine)}`
+      : rules.freeExcused === 1
+        ? `الغياب بعذر أول مرة في الشهر بدون غرامة ثم ${format(rules.excusedFine)}`
+        : `الغياب بعذر أول ${format(rules.freeExcused)} مرات في الشهر بدون غرامة ثم ${format(rules.excusedFine)}`;
+  return `الغياب بدون عذر غرامته ${format(rules.unexcusedFine)}، و${free}`;
 }
