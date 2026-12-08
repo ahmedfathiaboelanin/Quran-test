@@ -14,6 +14,7 @@ import type {
   SheetSlot,
 } from '../types/monthlySheet';
 import { SHEET_SLOTS, WEEK_SLOTS } from '../types/monthlySheet';
+import { syncTestAbsences } from './absenceService';
 import {
   deleteTestSessions,
   isMissingTableError,
@@ -588,7 +589,23 @@ export async function updateMonthlyRecord(
     }
   }
 
+  await syncAbsencesQuietly(record);
   return record;
+}
+
+/**
+ * Marks skipped weeks absent and clears absences of scored cells. The score is
+ * already saved, so a failure here (e.g. the absences migration is not
+ * applied yet) only logs; the next save retries the sync.
+ */
+async function syncAbsencesQuietly(record: MonthlyRecord): Promise<void> {
+  try {
+    await syncTestAbsences(record);
+  } catch (absenceError) {
+    if (!isMissingTableError(absenceError)) {
+      console.warn('Failed to sync absences', absenceError);
+    }
+  }
 }
 
 /**
@@ -632,7 +649,9 @@ export async function saveTestScore(
     .single();
 
   if (error) raise('تعذّر إنشاء سجل الشهر لهذا المختبَر.', error);
-  return mapMonthlyRecord(data as DbRow);
+  const record = mapMonthlyRecord(data as DbRow);
+  await syncAbsencesQuietly(record);
+  return record;
 }
 
 async function resolveExamineeForSave(

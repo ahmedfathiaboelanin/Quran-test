@@ -13,7 +13,6 @@ import {
   deleteRecitation,
   fetchRecitations,
   isMissingTableError,
-  saveRecitation,
   saveRecitations,
 } from '../../services/testSessionService';
 import type {
@@ -26,6 +25,7 @@ import {
   SHEET_SLOT_LABELS,
   SHEET_SLOT_SHORT_LABELS,
 } from '../../types/monthlySheet';
+import { calculateAbsenceFine } from '../../utils/absences';
 import { cn, formatNumber } from '../../utils/helpers';
 import { formatPoints } from '../../utils/scoring';
 import { Button } from '../ui/Button';
@@ -44,13 +44,32 @@ const ALL_RECITATION_SLOTS: RecitationSlot[] = [
 
 const cellKey = (examineeId: string, slot: RecitationSlot) => `${examineeId}:${slot}`;
 
+/** Absence fines of one examinee from their absent recitation weeks. */
+function recitationFine(
+  examineeRecords: RecitationRecord[],
+  isAccountable: boolean,
+) {
+  return calculateAbsenceFine(
+    examineeRecords
+      .filter((record) => !record.attended)
+      .map((record) => ({ slot: record.slot, excused: record.excused })),
+    isAccountable,
+  );
+}
+
+function formatFine(fine: number): string {
+  return fine < 0 ? `−${formatNumber(Math.abs(fine))}` : formatNumber(0);
+}
+
 function RecitationCell({
   record,
   label,
+  fine,
   onOpen,
 }: {
   record: RecitationRecord | undefined;
   label: string;
+  fine: number;
   onOpen: () => void;
 }) {
   return (
@@ -62,17 +81,27 @@ function RecitationCell({
       className={cn(
         'flex min-h-12 w-full flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500',
         !record && 'text-stone-300 hover:bg-stone-100',
-        record && !record.attended && 'bg-rose-50 text-rose-700 hover:bg-rose-100',
+        record && !record.attended && !record.excused && 'bg-rose-50 text-rose-700 hover:bg-rose-100',
+        record && !record.attended && record.excused && 'bg-amber-50 text-amber-800 hover:bg-amber-100',
         record?.attended && 'hover:bg-teal-50',
       )}
     >
       {!record ? (
         <span className="text-sm">—</span>
       ) : !record.attended ? (
-        <span className="inline-flex items-center gap-1 text-[11px] font-bold">
-          <UserX className="h-3.5 w-3.5" />
-          غائب
-        </span>
+        <>
+          <span
+            className="inline-flex items-center gap-1 text-[11px] font-bold"
+            title={record.auto_marked ? 'سُجّل تلقائيًا لأن أسبوعًا لاحقًا سُجّل قبله' : undefined}
+          >
+            <UserX className="h-3.5 w-3.5" />
+            {record.excused ? 'بعذر' : 'غائب'}
+            {record.auto_marked ? '*' : ''}
+          </span>
+          <span className="text-[9px] font-semibold tabular-nums opacity-80" dir="ltr">
+            {formatFine(fine)}
+          </span>
+        </>
       ) : (
         <>
           <span
@@ -159,13 +188,22 @@ export function RecitationView() {
     [byCell, sheet],
   );
 
-  const handleSave = async (input: RecitationInput) => {
-    const saved = await saveRecitation(input);
+  const mergeSaved = (saved: RecitationRecord[]) => {
+    const savedKeys = new Set(saved.map((item) => cellKey(item.examinee_id, item.slot)));
     setRecords((current) => [
-      ...current.filter((item) => cellKey(item.examinee_id, item.slot) !== cellKey(saved.examinee_id, saved.slot)),
-      saved,
+      ...current.filter((item) => !savedKeys.has(cellKey(item.examinee_id, item.slot))),
+      ...saved,
     ]);
-    setToast('تم حفظ السرد.');
+    return saved.filter((item) => item.auto_marked).length;
+  };
+
+  const autoNote = (count: number) =>
+    count > 0 ? ` وسُجّل غياب ${formatNumber(count)} أسبوع سابق تلقائيًا.` : '';
+
+  const handleSave = async (input: RecitationInput) => {
+    // saveRecitations also returns the weeks it marked absent automatically.
+    const auto = mergeSaved(await saveRecitations([input]));
+    setToast(`تم حفظ السرد.${autoNote(auto)}`);
   };
 
   const recordFor = useCallback(
@@ -174,13 +212,8 @@ export function RecitationView() {
   );
 
   const handleBulkSave = async (inputs: RecitationInput[]) => {
-    const saved = await saveRecitations(inputs);
-    const savedKeys = new Set(saved.map((item) => cellKey(item.examinee_id, item.slot)));
-    setRecords((current) => [
-      ...current.filter((item) => !savedKeys.has(cellKey(item.examinee_id, item.slot))),
-      ...saved,
-    ]);
-    setToast(`تم حفظ سرد ${formatNumber(saved.length)} مختبَرين.`);
+    const auto = mergeSaved(await saveRecitations(inputs));
+    setToast(`تم حفظ سرد ${formatNumber(inputs.length)} مختبَرين.${autoNote(auto)}`);
   };
 
   const handleDelete = async (record: RecitationRecord) => {
@@ -192,10 +225,25 @@ export function RecitationView() {
   const closeTarget = useCallback(() => setTarget(null), []);
   const closeToast = useCallback(() => setToast(null), []);
 
+  const finesByExaminee = useMemo(() => {
+    const result = new Map<string, ReturnType<typeof recitationFine>>();
+    for (const row of data.rows) {
+      result.set(
+        row.examinee_id,
+        recitationFine(
+          records.filter((record) => record.examinee_id === row.examinee_id),
+          row.examinee.is_accountable !== false,
+        ),
+      );
+    }
+    return result;
+  }, [data.rows, records]);
+
   const attendanceSummary = useMemo(() => {
     const present = records.filter((record) => record.attended).length;
-    return { present, absent: records.length - present };
-  }, [records]);
+    const fines = [...finesByExaminee.values()].reduce((sum, item) => sum + item.fine, 0);
+    return { present, absent: records.length - present, fines };
+  }, [finesByExaminee, records]);
 
   return (
     <div className="space-y-5">
@@ -209,10 +257,11 @@ export function RecitationView() {
           <h2 className="mt-2 text-2xl font-bold sm:text-3xl">دفتر السرد الأسبوعي</h2>
           <p className="mt-1 max-w-2xl text-xs leading-6 text-teal-100/80 sm:text-sm">
             سجّل يوم السرد لكل مختبَر في الأسبوع: المقدار المسرود، الحضور والأخطاء.
+            الغياب بدون عذر غرامته ٢٠٠، والغياب بعذر أول مرة في الشهر مجانًا ثم ٥٠.
             اضغط أي خانة لعرض التفاصيل{isAdmin ? ' أو تعديلها' : ''}.
           </p>
           {sheet ? (
-            <div className="mt-5 grid max-w-md grid-cols-2 gap-2">
+            <div className="mt-5 grid max-w-xl grid-cols-3 gap-2">
               <div className="rounded-lg border border-amber-300/20 bg-white/[0.06] px-3.5 py-2.5">
                 <p className="text-[10px] font-semibold text-teal-100/80">مرات الحضور</p>
                 <p className="text-lg font-extrabold tabular-nums">{formatNumber(attendanceSummary.present)}</p>
@@ -220,6 +269,12 @@ export function RecitationView() {
               <div className="rounded-lg border border-amber-300/20 bg-white/[0.06] px-3.5 py-2.5">
                 <p className="text-[10px] font-semibold text-teal-100/80">مرات الغياب</p>
                 <p className="text-lg font-extrabold tabular-nums">{formatNumber(attendanceSummary.absent)}</p>
+              </div>
+              <div className="rounded-lg border border-amber-300/20 bg-white/[0.06] px-3.5 py-2.5">
+                <p className="text-[10px] font-semibold text-teal-100/80">غرامات الغياب</p>
+                <p className="text-lg font-extrabold tabular-nums" dir="ltr">
+                  {formatFine(attendanceSummary.fines)}
+                </p>
               </div>
             </div>
           ) : null}
@@ -291,13 +346,14 @@ export function RecitationView() {
             اسحب الجدول أفقيًا لعرض باقي الأسابيع
           </div>
           <div className="overflow-x-auto overscroll-x-contain">
-            <table className="w-full min-w-[520px] table-fixed border-collapse text-right">
+            <table className="w-full min-w-[580px] table-fixed border-collapse text-right">
               <caption className="sr-only">جدول السرد الأسبوعي</caption>
               <colgroup>
                 <col className="w-[112px] sm:w-52" />
                 {slots.map((slot) => (
                   <col key={slot} />
                 ))}
+                <col className="w-16 sm:w-20" />
                 <col className="w-16 sm:w-20" />
               </colgroup>
               <thead>
@@ -314,6 +370,9 @@ export function RecitationView() {
                   <th scope="col" className="px-1 py-2.5 text-center sm:py-3">
                     المجموع
                   </th>
+                  <th scope="col" className="px-1 py-2.5 text-center sm:py-3">
+                    الغرامة
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -323,6 +382,8 @@ export function RecitationView() {
                     0,
                   );
                   const isMine = user?.examineeId === row.examinee_id;
+                  const fines = finesByExaminee.get(row.examinee_id);
+                  const isAccountable = row.examinee.is_accountable !== false;
                   return (
                     <tr
                       key={row.id}
@@ -346,6 +407,7 @@ export function RecitationView() {
                           <RecitationCell
                             record={byCell.get(cellKey(row.examinee_id, slot))}
                             label={`${row.examinee.name} — ${SHEET_SLOT_LABELS[slot]}`}
+                            fine={fines?.bySlot[slot] ?? 0}
                             onOpen={() => openCell(row, slot)}
                           />
                         </td>
@@ -354,6 +416,28 @@ export function RecitationView() {
                         <span className="inline-flex min-w-10 justify-center rounded-full bg-teal-50 px-2 py-0.5 text-xs font-extrabold tabular-nums text-teal-800 ring-1 ring-teal-200">
                           {formatPoints(total)}
                         </span>
+                      </td>
+                      <td className="px-0.5 py-1 text-center">
+                        {isAccountable ? (
+                          <span
+                            dir="ltr"
+                            title={
+                              fines && fines.unexcused + fines.excused > 0
+                                ? `غياب بدون عذر: ${formatNumber(fines.unexcused)} • بعذر: ${formatNumber(fines.excused)} (المجاني منها ${formatNumber(fines.freeExcused)})`
+                                : 'لا غياب'
+                            }
+                            className={cn(
+                              'inline-flex min-w-10 justify-center rounded-full px-2 py-0.5 text-xs font-extrabold tabular-nums ring-1',
+                              (fines?.fine ?? 0) < 0
+                                ? 'bg-rose-50 text-rose-800 ring-rose-200'
+                                : 'bg-stone-100 text-stone-500 ring-stone-200',
+                            )}
+                          >
+                            {formatFine(fines?.fine ?? 0)}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-bold text-stone-500">معفي</span>
+                        )}
                       </td>
                     </tr>
                   );

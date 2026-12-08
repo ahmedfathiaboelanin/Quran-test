@@ -186,6 +186,10 @@ export interface RecitationRecord {
   recited_on: string | null;
   portion: string;
   attended: boolean;
+  /** For an absent recitation: whether the absence had an excuse. */
+  excused: boolean;
+  /** True when the app marked the week absent on its own. */
+  auto_marked: boolean;
   response_mistakes: number;
   prompt_mistakes: number;
   hesitations: number;
@@ -202,8 +206,31 @@ export interface RecitationInput {
   recited_on: string | null;
   portion: string;
   attended: boolean;
+  /** Only meaningful when absent. Defaults to false. */
+  excused?: boolean;
   response_mistakes: number;
   prompt_mistakes: number;
   hesitations: number;
   notes: string;
+}
+
+/** An examinee missed one monthly test cell (a week or the monthly exam). */
+export interface TestAbsence {
+  id: string;
+  sheet_id: string;
+  examinee_id: string;
+  slot: SheetSlot;
+  excused: boolean;
+  reason: string;
+  /** True when the app marked it because a later week was scored first. */
+  auto_marked: boolean;
+  updated_at: string;
+}
+
+export interface TestAbsenceInput {
+  sheetId: string;
+  examineeId: string;
+  slot: SheetSlot;
+  excused: boolean;
+  reason: string;
 }

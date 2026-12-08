@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => {
   const updates: Array<Record<string, unknown>> = [];
   const sessionDeletes: Array<Record<string, unknown>> = [];
+  const absenceUpserts: Array<Record<string, unknown>> = [];
+  const existingAbsences: Array<{ slot: string }> = [];
+  const absenceDeletes: Array<Record<string, unknown>> = [];
   const row = {
     id: 'record-1',
     sheet_id: 'sheet-1',
@@ -20,6 +23,40 @@ const state = vi.hoisted(() => {
 
   const client = {
     from(table: string) {
+      if (table === 'test_absences') {
+        return {
+          select() {
+            return {
+              eq() {
+                return {
+                  async eq() {
+                    return { data: existingAbsences, error: null };
+                  },
+                };
+              },
+            };
+          },
+          async upsert(rows: Array<Record<string, unknown>>) {
+            absenceUpserts.push(...rows);
+            return { error: null };
+          },
+          delete() {
+            const filters: Record<string, unknown> = {};
+            const chain = {
+              eq(column: string, value: unknown) {
+                filters[column] = value;
+                return chain;
+              },
+              async in(column: string, values: unknown[]) {
+                filters[column] = values;
+                absenceDeletes.push(filters);
+                return { error: null };
+              },
+            };
+            return chain;
+          },
+        };
+      }
       if (table === 'test_sessions') {
         return {
           delete() {
@@ -78,7 +115,15 @@ const state = vi.hoisted(() => {
     },
   };
 
-  return { updates, sessionDeletes, client, row };
+  return {
+    updates,
+    sessionDeletes,
+    absenceUpserts,
+    existingAbsences,
+    absenceDeletes,
+    client,
+    row,
+  };
 });
 
 vi.mock('../../lib/supabase', () => ({
@@ -161,5 +206,39 @@ describe('saveTestScore', () => {
 
     expect(state.updates).toEqual([{ week_1: 1.75 }]);
     expect(record.week_1).toBe(1.75);
+  });
+});
+
+describe('automatic absences', () => {
+  it('marks the empty weeks before a scored week absent without excuse', async () => {
+    state.absenceUpserts.length = 0;
+    state.existingAbsences.length = 0;
+
+    await updateMonthlyRecord('record-1', { week_3: 2 });
+
+    expect(state.absenceUpserts.map((row) => row.slot)).toEqual(['week_1', 'week_2']);
+    expect(state.absenceUpserts[0]).toMatchObject({ excused: false, auto_marked: true });
+  });
+
+  it('keeps an absence already recorded and clears one that now has a score', async () => {
+    state.absenceUpserts.length = 0;
+    state.absenceDeletes.length = 0;
+    state.existingAbsences.splice(0, state.existingAbsences.length, { slot: 'week_1' }, { slot: 'week_3' });
+
+    await updateMonthlyRecord('record-1', { week_3: 2 });
+
+    expect(state.absenceDeletes).toEqual([
+      { sheet_id: 'sheet-1', examinee_id: 'examinee-1', slot: ['week_3'] },
+    ]);
+    expect(state.absenceUpserts.map((row) => row.slot)).toEqual(['week_2']);
+    state.existingAbsences.length = 0;
+  });
+
+  it('does not mark anything for the monthly exam', async () => {
+    state.absenceUpserts.length = 0;
+
+    await updateMonthlyRecord('record-1', { monthly_exam: 1 });
+
+    expect(state.absenceUpserts).toEqual([]);
   });
 });

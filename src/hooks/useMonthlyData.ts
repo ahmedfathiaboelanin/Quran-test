@@ -16,6 +16,12 @@ import {
   updateMonthlySheet,
 } from '../services/monthlySheetService';
 import {
+  deleteTestAbsence,
+  fetchTestAbsences,
+  saveTestAbsence,
+} from '../services/absenceService';
+import { isMissingTableError } from '../services/testSessionService';
+import {
   deleteExamineeAccount,
   registerExamineeAccount,
   updateExamineeAccount,
@@ -29,6 +35,9 @@ import type {
   MonthlyRecordRow,
   MonthlySheet,
   MonthlySheetInput,
+  SheetSlot,
+  TestAbsence,
+  TestAbsenceInput,
 } from '../types/monthlySheet';
 
 function errorMessage(error: unknown): string {
@@ -44,6 +53,10 @@ export interface MonthlyDataState {
   selectedSheetId: string | null;
   selectedSheet: MonthlySheet | null;
   rows: MonthlyRecordRow[];
+  /** Test absences of the selected sheet. */
+  absences: TestAbsence[];
+  /** False when the absences migration is not applied yet. */
+  absencesAvailable: boolean;
   loading: boolean;
   rowsLoading: boolean;
   error: string | null;
@@ -62,6 +75,10 @@ export interface MonthlyDataState {
     recordId: string,
     patch: MonthlyRecordPatch,
   ) => Promise<MonthlyRecord>;
+  /** Marks a cell absent; a score already in the cell is cleared. */
+  markAbsence: (row: MonthlyRecordRow, input: Omit<TestAbsenceInput, 'sheetId' | 'examineeId'>) => Promise<void>;
+  /** Removes an absence (the examinee was present after all). */
+  clearAbsence: (row: MonthlyRecordRow, slot: SheetSlot) => Promise<void>;
 }
 
 export function useMonthlyData(): MonthlyDataState {
@@ -69,6 +86,8 @@ export function useMonthlyData(): MonthlyDataState {
   const [sheets, setSheets] = useState<MonthlySheet[]>([]);
   const [selectedSheetId, setSelectedSheetId] = useState<string | null>(null);
   const [rows, setRows] = useState<MonthlyRecordRow[]>([]);
+  const [absences, setAbsences] = useState<TestAbsence[]>([]);
+  const [absencesAvailable, setAbsencesAvailable] = useState(true);
   const [loading, setLoading] = useState(isSupabaseConfigured);
   const [rowsLoading, setRowsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +95,27 @@ export function useMonthlyData(): MonthlyDataState {
 
   const clearError = useCallback(() => setError(null), []);
 
+  const absenceRequestRef = useRef(0);
+  const loadAbsences = useCallback(async (sheetId: string) => {
+    // Only the latest request may write, so a slow older load never wins.
+    const request = ++absenceRequestRef.current;
+    const isStale = () =>
+      selectedSheetRef.current !== sheetId || request !== absenceRequestRef.current;
+    try {
+      const next = await fetchTestAbsences(sheetId);
+      if (isStale()) return;
+      setAbsences(next);
+      setAbsencesAvailable(true);
+    } catch (loadError) {
+      if (isStale()) return;
+      setAbsences([]);
+      if (isMissingTableError(loadError)) setAbsencesAvailable(false);
+      else setError(errorMessage(loadError));
+    }
+  }, []);
+
   const loadRows = useCallback(async (sheetId: string) => {
+    void loadAbsences(sheetId);
     setRowsLoading(true);
     try {
       const nextRows = await fetchSheetRows(sheetId);
@@ -91,7 +130,7 @@ export function useMonthlyData(): MonthlyDataState {
         setRowsLoading(false);
       }
     }
-  }, []);
+  }, [loadAbsences]);
 
   const load = useCallback(async () => {
     if (!isSupabaseConfigured) {
@@ -130,10 +169,12 @@ export function useMonthlyData(): MonthlyDataState {
 
     if (!selectedSheetId) {
       setRows([]);
+      setAbsences([]);
       return;
     }
 
     setRows([]);
+    setAbsences([]);
     void loadRows(selectedSheetId);
   }, [loadRows, selectedSheetId]);
 
@@ -286,14 +327,51 @@ export function useMonthlyData(): MonthlyDataState {
             };
           }),
         );
+        // Saving a later week may mark earlier weeks absent automatically.
+        void loadAbsences(record.sheet_id);
         return record;
       } catch (updateError) {
         setError(errorMessage(updateError));
         throw updateError;
       }
     },
-    [],
+    [loadAbsences],
   );
+
+  const markAbsence = useCallback(
+    async (
+      row: MonthlyRecordRow,
+      input: Omit<TestAbsenceInput, 'sheetId' | 'examineeId'>,
+    ) => {
+      setError(null);
+      try {
+        if (row[input.slot] !== null) {
+          await saveRecord(row.id, { [input.slot]: null });
+        }
+        await saveTestAbsence({
+          ...input,
+          sheetId: row.sheet_id,
+          examineeId: row.examinee_id,
+        });
+        await loadAbsences(row.sheet_id);
+      } catch (absenceError) {
+        setError(errorMessage(absenceError));
+        throw absenceError;
+      }
+    },
+    [loadAbsences, saveRecord],
+  );
+
+  const clearAbsence = useCallback(async (row: MonthlyRecordRow, slot: SheetSlot) => {
+    setError(null);
+    try {
+      await deleteTestAbsence(row.sheet_id, row.examinee_id, [slot]);
+      await loadAbsences(row.sheet_id);
+    } catch (absenceError) {
+      setError(errorMessage(absenceError));
+      throw absenceError;
+    }
+  }, [loadAbsences]);
 
   const refresh = useCallback(async () => {
     await load();
@@ -309,6 +387,8 @@ export function useMonthlyData(): MonthlyDataState {
     selectedSheetId,
     selectedSheet: sheets.find((sheet) => sheet.id === selectedSheetId) ?? null,
     rows,
+    absences,
+    absencesAvailable,
     loading,
     rowsLoading,
     error,
@@ -321,5 +401,7 @@ export function useMonthlyData(): MonthlyDataState {
     addSheet,
     editSheet,
     saveRecord,
+    markAbsence,
+    clearAbsence,
   };
 }

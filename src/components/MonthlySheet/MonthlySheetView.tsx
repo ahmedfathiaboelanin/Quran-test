@@ -30,9 +30,12 @@ import {
   calculateMonthlyAmount,
   calculateTotalMistakes,
 } from '../../utils/monthlyRecords';
+import { calculateAbsenceFine } from '../../utils/absences';
 import { cn, formatNumber } from '../../utils/helpers';
 import { Button } from '../ui/Button';
 import { Toast } from '../ui/Toast';
+import { AbsenceDialog } from './AbsenceDialog';
+import type { AbsenceTarget } from './AbsenceDialog';
 import { CreateSheetDialog } from './CreateSheetDialog';
 import { ManageExamineesDialog } from './ManageExamineesDialog';
 import { MonthlyRecordTable } from './MonthlyRecordTable';
@@ -177,6 +180,37 @@ export function MonthlySheetView() {
   const [detailsTarget, setDetailsTarget] = useState<TestDetailsTarget | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
   const closeDetails = useCallback(() => setDetailsTarget(null), []);
+  const [absenceCell, setAbsenceCell] = useState<{
+    row: MonthlyRecordRow;
+    target: AbsenceTarget;
+  } | null>(null);
+  const closeAbsence = useCallback(() => setAbsenceCell(null), []);
+
+  const openAbsence = useCallback(
+    (row: MonthlyRecordRow, slot: SheetSlot) => {
+      if (!data.absencesAvailable) {
+        setToast({
+          message:
+            'تسجيل الغياب يحتاج تطبيق ملف الترحيل 20261209000000_absences_and_fines.sql.',
+          tone: 'error',
+        });
+        return;
+      }
+      setAbsenceCell({
+        row,
+        target: {
+          examineeName: row.examinee.name,
+          slot,
+          score: row[slot],
+          absence:
+            data.absences.find(
+              (item) => item.examinee_id === row.examinee_id && item.slot === slot,
+            ) ?? null,
+        },
+      });
+    },
+    [data.absences, data.absencesAvailable],
+  );
 
   const openCell = useCallback(
     (row: MonthlyRecordRow, slot: SheetSlot) => {
@@ -202,9 +236,16 @@ export function MonthlySheetView() {
         const isAccountable = row.examinee?.is_accountable !== false;
         const mistakes = calculateTotalMistakes(row);
         const amount = calculateMonthlyAmount(mistakes, isAccountable);
-        return sum + amount;
+        const fines = calculateAbsenceFine(
+          data.absences.filter(
+            (absence) =>
+              absence.examinee_id === row.examinee_id && row[absence.slot] === null,
+          ),
+          isAccountable,
+        );
+        return sum + amount + fines.fine;
       }, 0),
-    [data.rows],
+    [data.absences, data.rows],
   );
   const totalMistakes = useMemo(
     () =>
@@ -544,6 +585,8 @@ export function MonthlySheetView() {
                 canEdit={isAdmin}
                 highlightExamineeId={user?.examineeId}
                 onOpenCell={openCell}
+                absences={data.absences}
+                onOpenAbsence={isAdmin ? openAbsence : undefined}
               />
             )}
           </>
@@ -557,6 +600,25 @@ export function MonthlySheetView() {
       />
 
       <TestDetailsDialog target={detailsTarget} onClose={closeDetails} />
+
+      <AbsenceDialog
+        target={absenceCell?.target ?? null}
+        onClose={closeAbsence}
+        onSave={async ({ excused, reason }) => {
+          if (!absenceCell) return;
+          await data.markAbsence(absenceCell.row, {
+            slot: absenceCell.target.slot,
+            excused,
+            reason,
+          });
+          setToast({ message: 'تم تسجيل الغياب.', tone: 'success' });
+        }}
+        onClear={async () => {
+          if (!absenceCell) return;
+          await data.clearAbsence(absenceCell.row, absenceCell.target.slot);
+          setToast({ message: 'تم حذف الغياب.', tone: 'success' });
+        }}
+      />
 
       <ManageExamineesDialog
         open={manageOpen}

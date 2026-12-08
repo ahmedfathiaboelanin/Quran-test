@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recitationRow, recitationScore } from '../testSessionService';
+import { autoAbsentRows, recitationRow, recitationScore } from '../testSessionService';
 
 const base = {
   sheetId: 'sheet-1',
@@ -41,5 +41,34 @@ describe('recitation rows', () => {
     expect(() =>
       recitationRow({ ...base, slot: 'monthly_exam' as never }),
     ).toThrow('أسبوع السرد غير معروف');
+  });
+});
+
+describe('automatic recitation absences', () => {
+  const saved = (slot: 'week_1' | 'week_2' | 'week_3' | 'week_4', attended = true) => ({
+    sheet_id: 'sheet-1',
+    examinee_id: 'examinee-1',
+    slot,
+    attended,
+  });
+
+  it('marks the empty weeks before a recited week as unexcused absences', () => {
+    const rows = autoAbsentRows([saved('week_3')], []);
+    expect(rows.map((row) => row.slot)).toEqual(['week_1', 'week_2']);
+    expect(rows[0]).toMatchObject({ attended: false, excused: false, auto_marked: true });
+  });
+
+  it('keeps weeks that already have a record', () => {
+    const rows = autoAbsentRows([saved('week_3')], [{ examinee_id: 'examinee-1', slot: 'week_1' }]);
+    expect(rows.map((row) => row.slot)).toEqual(['week_2']);
+  });
+
+  it('does nothing when the saved week is an absence', () => {
+    expect(autoAbsentRows([saved('week_3', false)], [])).toEqual([]);
+  });
+
+  it('stores the excuse only for an absent recitation', () => {
+    expect(recitationRow({ ...base, attended: false, excused: true })).toMatchObject({ excused: true });
+    expect(recitationRow({ ...base, excused: true })).toMatchObject({ excused: false });
   });
 });

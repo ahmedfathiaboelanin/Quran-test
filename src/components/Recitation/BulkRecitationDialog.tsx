@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CircleCheck, CircleX, LoaderCircle, Minus } from 'lucide-react';
+import { CircleCheck, CircleX, LoaderCircle, Minus, ShieldCheck } from 'lucide-react';
 import { recitationScore } from '../../services/testSessionService';
 import type {
   MonthlyRecordRow,
@@ -15,7 +15,7 @@ import { Button } from '../ui/Button';
 import { DetailPanel } from '../MonthlySheet/DetailPanel';
 import { PORTION_SUGGESTIONS, todayIso } from './RecitationDialog';
 
-type Status = 'none' | 'present' | 'absent';
+type Status = 'none' | 'present' | 'absent' | 'excused';
 
 interface BulkRow {
   examineeId: string;
@@ -52,7 +52,13 @@ function rowsFor(
       return {
         examineeId: row.examinee_id,
         name: row.examinee.name,
-        status: record ? (record.attended ? 'present' : 'absent') : 'none',
+        status: record
+          ? record.attended
+            ? 'present'
+            : record.excused
+              ? 'excused'
+              : 'absent'
+          : 'none',
         portion: record?.portion ?? '',
         response_mistakes: record?.response_mistakes ?? 0,
         prompt_mistakes: record?.prompt_mistakes ?? 0,
@@ -159,7 +165,7 @@ export function BulkRecitationDialog({
   const counts = useMemo(
     () => ({
       present: rows.filter((row) => row.status === 'present').length,
-      absent: rows.filter((row) => row.status === 'absent').length,
+      absent: rows.filter((row) => row.status === 'absent' || row.status === 'excused').length,
     }),
     [rows],
   );
@@ -192,6 +198,7 @@ export function BulkRecitationDialog({
           recited_on: date || null,
           portion: row.portion,
           attended: row.status === 'present',
+          excused: row.status === 'excused',
           response_mistakes: row.response_mistakes,
           prompt_mistakes: row.prompt_mistakes,
           hesitations: row.hesitations,
@@ -313,6 +320,7 @@ export function BulkRecitationDialog({
                   'rounded-xl border bg-white p-3',
                   row.status === 'present' && 'border-emerald-200',
                   row.status === 'absent' && 'border-rose-200 bg-rose-50/40',
+                  row.status === 'excused' && 'border-amber-200 bg-amber-50/40',
                   row.status === 'none' && 'border-stone-200',
                 )}
               >
@@ -329,6 +337,7 @@ export function BulkRecitationDialog({
                         [
                           ['present', 'حاضر', CircleCheck, 'bg-emerald-600 text-white'],
                           ['absent', 'غائب', CircleX, 'bg-rose-600 text-white'],
+                          ['excused', 'بعذر', ShieldCheck, 'bg-amber-500 text-white'],
                         ] as const
                       ).map(([value, label, Icon, active]) => (
                         <button

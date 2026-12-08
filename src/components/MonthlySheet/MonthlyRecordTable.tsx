@@ -1,8 +1,9 @@
-import { Info, MoveHorizontal, ScrollText, UserRound, UsersRound } from 'lucide-react';
+import { Info, MoveHorizontal, ScrollText, UserRound, UserX, UsersRound } from 'lucide-react';
 import type {
   MonthlyRecordPatch,
   MonthlyRecordRow,
   SheetSlot,
+  TestAbsence,
 } from '../../types/monthlySheet';
 import {
   SHEET_SLOT_LABELS,
@@ -15,6 +16,7 @@ import {
   calculateTotalMistakes,
   getDroppedWeek,
 } from '../../utils/monthlyRecords';
+import { calculateAbsenceFine } from '../../utils/absences';
 import { Button } from '../ui/Button';
 import { EditableNumberCell } from './EditableNumberCell';
 
@@ -30,6 +32,59 @@ interface MonthlyRecordTableProps {
   highlightExamineeId?: string | null;
   /** Opens the details page of one score cell. */
   onOpenCell?: (row: MonthlyRecordRow, slot: SheetSlot) => void;
+  /** Test absences of this sheet. */
+  absences?: TestAbsence[];
+  /** Opens the absence editor of one cell (examiner only). */
+  onOpenAbsence?: (row: MonthlyRecordRow, slot: SheetSlot) => void;
+}
+
+function AbsenceChip({
+  absence,
+  fine,
+  label,
+  onOpen,
+}: {
+  absence: TestAbsence;
+  fine: number;
+  label: string;
+  onOpen?: () => void;
+}) {
+  const text = absence.excused ? 'بعذر' : 'غائب';
+  const detail = [
+    absence.excused ? 'غياب بعذر' : 'غياب بدون عذر',
+    absence.reason ? `(${absence.reason})` : '',
+    fine < 0 ? `— غرامة ${formatNumber(Math.abs(fine))}` : '— بدون غرامة',
+    absence.auto_marked ? '— سُجّل تلقائيًا' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const className = cn(
+    'flex h-9 w-full min-w-14 flex-col items-center justify-center rounded-lg text-center leading-3 transition',
+    absence.excused
+      ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'
+      : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200',
+    onOpen && 'hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500',
+  );
+  const content = (
+    <>
+      <span className="text-[11px] font-bold">{text}{absence.auto_marked ? '*' : ''}</span>
+      <span className="text-[9px] font-semibold tabular-nums opacity-80" dir="ltr">
+        {fine < 0 ? `−${formatNumber(Math.abs(fine))}` : '٠'}
+      </span>
+    </>
+  );
+  if (!onOpen) {
+    return (
+      <div className={className} title={detail} aria-label={`${label}: ${detail}`}>
+        {content}
+      </div>
+    );
+  }
+  return (
+    <button type="button" onClick={onOpen} className={className} title={detail} aria-label={`${label}: ${detail}`}>
+      {content}
+    </button>
+  );
 }
 
 function ScoreCell({
@@ -38,6 +93,9 @@ function ScoreCell({
   canEdit,
   onSaveRecord,
   onOpenCell,
+  absence,
+  fine = 0,
+  onOpenAbsence,
   tone = 'stone',
 }: {
   row: MonthlyRecordRow;
@@ -45,11 +103,25 @@ function ScoreCell({
   canEdit: boolean;
   onSaveRecord: MonthlyRecordTableProps['onSaveRecord'];
   onOpenCell?: MonthlyRecordTableProps['onOpenCell'];
+  absence?: TestAbsence;
+  fine?: number;
+  onOpenAbsence?: MonthlyRecordTableProps['onOpenAbsence'];
   tone?: 'stone' | 'amber';
 }) {
   const value = row[slot];
   const label = `${row.examinee.name} — ${SHEET_SLOT_LABELS[slot]}`;
   const textTone = tone === 'amber' ? 'text-amber-900' : 'text-stone-800';
+
+  if (absence && value === null) {
+    return (
+      <AbsenceChip
+        absence={absence}
+        fine={fine}
+        label={label}
+        onOpen={canEdit && onOpenAbsence ? () => onOpenAbsence(row, slot) : undefined}
+      />
+    );
+  }
 
   if (!canEdit) {
     const content =
@@ -99,6 +171,17 @@ function ScoreCell({
           <ScrollText className="h-3 w-3" />
         </button>
       ) : null}
+      {onOpenAbsence ? (
+        <button
+          type="button"
+          onClick={() => onOpenAbsence(row, slot)}
+          aria-label={`تسجيل غياب ${label}`}
+          title="تسجيل غياب"
+          className="absolute -top-1 start-0 grid h-5 w-5 place-items-center rounded-md border border-stone-200 bg-white text-rose-600 shadow-sm transition hover:bg-rose-50 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 sm:opacity-0 sm:group-hover/cell:opacity-100"
+        >
+          <UserX className="h-3 w-3" />
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -138,6 +221,8 @@ export function MonthlyRecordTable({
   canEdit = true,
   highlightExamineeId,
   onOpenCell,
+  absences = [],
+  onOpenAbsence,
 }: MonthlyRecordTableProps) {
   if (rows.length === 0) {
     return (
@@ -237,8 +322,19 @@ export function MonthlyRecordTable({
             {rows.map((row) => {
               const isAccountable = row.examinee?.is_accountable !== false;
               const total = calculateTotalMistakes(row);
-              const amount = calculateMonthlyAmount(total, isAccountable);
+              const scoreAmount = calculateMonthlyAmount(total, isAccountable);
               const dropped = getDroppedWeek(row);
+              const rowAbsences = absences.filter(
+                (absence) => absence.examinee_id === row.examinee_id && row[absence.slot] === null,
+              );
+              const absenceBySlot = new Map(rowAbsences.map((absence) => [absence.slot, absence]));
+              const fines = calculateAbsenceFine(rowAbsences, isAccountable);
+              const amount = scoreAmount + fines.fine;
+              const cellProps = (slot: SheetSlot) => ({
+                absence: absenceBySlot.get(slot),
+                fine: fines.bySlot[slot] ?? 0,
+                onOpenAbsence: canEdit ? onOpenAbsence : undefined,
+              });
 
               const isHighlighted = highlightExamineeId && row.examinee_id === highlightExamineeId;
 
@@ -306,6 +402,7 @@ export function MonthlyRecordTable({
                         canEdit={canEdit}
                         onSaveRecord={onSaveRecord}
                         onOpenCell={onOpenCell}
+                        {...cellProps(slot)}
                       />
                     </td>
                   ))}
@@ -318,6 +415,7 @@ export function MonthlyRecordTable({
                       onSaveRecord={onSaveRecord}
                       onOpenCell={onOpenCell}
                       tone="amber"
+                      {...cellProps('monthly_exam')}
                     />
                   </td>
 
@@ -345,12 +443,22 @@ export function MonthlyRecordTable({
                           'inline-flex min-w-12 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-extrabold ring-1 tabular-nums sm:min-w-14 sm:px-2.5 sm:py-1 sm:text-sm',
                           amountTone(amount),
                         )}
-                        title={`يُحسب المبلغ تلقائيًا من المجموع (${formatNumber(total)})`}
+                        title={
+                          fines.fine < 0
+                            ? `مبلغ الدرجات ${formatSignedAmount(scoreAmount)} + غرامة الغياب ${formatSignedAmount(fines.fine)}`
+                            : `يُحسب المبلغ تلقائيًا من المجموع (${formatNumber(total)})`
+                        }
                         aria-label={`${row.examinee.name} — المبلغ ${formatNumber(amount)}`}
                       >
                         {formatSignedAmount(amount)}
                       </span>
-                    ) : (
+                    ) : null}
+                    {isAccountable && fines.fine < 0 ? (
+                      <span className="mt-0.5 block text-center text-[9px] font-bold text-rose-700" dir="rtl">
+                        منها غياب <span dir="ltr">{formatSignedAmount(fines.fine)}</span>
+                      </span>
+                    ) : null}
+                    {isAccountable ? null : (
                       <span
                         className="inline-flex min-w-12 items-center justify-center rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-bold text-stone-600 sm:min-w-14 sm:px-2.5 sm:py-1 sm:text-xs"
                         title="معفي من المكافآت والغرامات المالية"
@@ -371,8 +479,8 @@ export function MonthlyRecordTable({
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" />
         <p>
           {canEdit
-            ? 'المجموع = مجموع الأسابيع المسجّلة − أعلى أسبوع + درجة المراجعة الشهرية. ويُحسب المبلغ تلقائيًا من المجموع. تقبل خانات الدرجات الكسور العشرية، وتُحفظ عند مغادرة الخانة أو الضغط على Enter. مرّر على الخانة واضغط أيقونة التفاصيل لعرض أسئلة الاختبار وأخطائه.'
-            : 'وضع استعراض النتائج: الدرجات والمبالغ معروضة للاطلاع فقط (المجموع = مجموع الأسابيع − أعلى أسبوع + المراجعة الشهرية). اضغط أي درجة لعرض أسئلة الاختبار وأخطائه.'}
+            ? 'المجموع = مجموع الأسابيع المسجّلة − أعلى أسبوع + درجة المراجعة الشهرية. ويُحسب المبلغ تلقائيًا من المجموع ومنه غرامات الغياب (بدون عذر ٢٠٠، بعذر: أول مرة مجانًا ثم ٥٠). مرّر على الخانة واضغط أيقونة الغياب لتسجيله؛ وإذا سُجّلت درجة أسبوع وقبله أسابيع فارغة تُسجّل غيابًا بدون عذر تلقائيًا (تظهر بعلامة *). تقبل خانات الدرجات الكسور العشرية، وتُحفظ عند مغادرة الخانة أو الضغط على Enter. مرّر على الخانة واضغط أيقونة التفاصيل لعرض أسئلة الاختبار وأخطائه.'
+            : 'وضع استعراض النتائج: الدرجات والمبالغ معروضة للاطلاع فقط (المجموع = مجموع الأسابيع − أعلى أسبوع + المراجعة الشهرية، والمبلغ يشمل غرامات الغياب). اضغط أي درجة لعرض أسئلة الاختبار وأخطائه.'}
         </p>
       </div>
     </div>

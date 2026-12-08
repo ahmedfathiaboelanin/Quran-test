@@ -63,6 +63,7 @@ interface Draft {
   recited_on: string;
   portion: string;
   attended: boolean;
+  excused: boolean;
   response_mistakes: number;
   prompt_mistakes: number;
   hesitations: number;
@@ -74,6 +75,7 @@ function draftFrom(record: RecitationRecord | null): Draft {
     recited_on: record?.recited_on ?? todayIso(),
     portion: record?.portion ?? '',
     attended: record?.attended ?? true,
+    excused: record?.excused ?? false,
     response_mistakes: record?.response_mistakes ?? 0,
     prompt_mistakes: record?.prompt_mistakes ?? 0,
     hesitations: record?.hesitations ?? 0,
@@ -262,7 +264,10 @@ export function RecitationDialog({
               )}
             >
               {record.attended ? <CircleCheck className="h-4 w-4" /> : <CircleX className="h-4 w-4" />}
-              {record.attended ? 'حاضر' : 'غائب'}
+              {record.attended ? 'حاضر' : record.excused ? 'غائب بعذر' : 'غائب بدون عذر'}
+              {record.auto_marked ? (
+                <span className="text-[11px] font-semibold opacity-80">(سُجّل تلقائيًا)</span>
+              ) : null}
             </div>
             <div className="rounded-xl border border-stone-200 bg-white px-4 py-3">
               <p className="text-[11px] font-semibold text-stone-500">المقدار</p>
@@ -310,6 +315,42 @@ export function RecitationDialog({
               </button>
             ))}
           </div>
+
+          {!draft.attended ? (
+            <div className="space-y-2">
+              {record?.auto_marked ? (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-6 text-amber-900">
+                  سُجّل هذا الغياب تلقائيًا لأن سرد أسبوع لاحق سُجّل قبله. اختر «حاضر»
+                  إن كان حضر، أو أضف العذر إن وُجد.
+                </p>
+              ) : null}
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="نوع الغياب">
+                {(
+                  [
+                    [false, 'بدون عذر', 'غرامة ٢٠٠', 'border-rose-400 bg-rose-50 text-rose-800'],
+                    [true, 'بعذر', 'أول مرة في الشهر مجانًا، ثم ٥٠', 'border-amber-400 bg-amber-50 text-amber-900'],
+                  ] as const
+                ).map(([value, label, hint, activeClass]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    role="radio"
+                    aria-checked={draft.excused === value}
+                    onClick={() => update('excused', value)}
+                    className={cn(
+                      'flex min-h-14 flex-col items-center justify-center rounded-xl border-2 px-2 text-center transition',
+                      draft.excused === value
+                        ? activeClass
+                        : 'border-stone-200 bg-white text-stone-500 hover:bg-stone-50',
+                    )}
+                  >
+                    <span className="text-sm font-bold">{label}</span>
+                    <span className="text-[10px] opacity-80">{hint}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
             <label className="block">
@@ -370,7 +411,7 @@ export function RecitationDialog({
               value={draft.notes}
               onChange={(event) => update('notes', event.target.value)}
               rows={3}
-              placeholder="مواضع الأخطاء أو أي ملاحظة على السرد"
+              placeholder={draft.attended ? 'مواضع الأخطاء أو أي ملاحظة على السرد' : 'سبب الغياب أو العذر'}
               className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm leading-6 text-stone-900 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
             />
           </label>
