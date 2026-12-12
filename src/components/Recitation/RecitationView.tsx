@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useMonthlyData } from '../../hooks/useMonthlyData';
+import { useRowOrder } from '../../hooks/useRowOrder';
 import {
   deleteRecitation,
   fetchRecitations,
@@ -30,6 +31,7 @@ import type { FineRules } from '../../utils/absences';
 import { cn, formatNumber } from '../../utils/helpers';
 import { formatPoints } from '../../utils/scoring';
 import { Button } from '../ui/Button';
+import { DragHandle, useSortableRows } from '../ui/SortableRows';
 import { Toast } from '../ui/Toast';
 import { BulkRecitationDialog } from './BulkRecitationDialog';
 import { RecitationDialog } from './RecitationDialog';
@@ -46,16 +48,11 @@ const ALL_RECITATION_SLOTS: RecitationSlot[] = [
 const cellKey = (examineeId: string, slot: RecitationSlot) => `${examineeId}:${slot}`;
 
 /** Absence fines of one examinee from their absent recitation weeks. */
-function recitationFine(
-  examineeRecords: RecitationRecord[],
-  isAccountable: boolean,
-  rules: FineRules,
-) {
+function recitationFine(examineeRecords: RecitationRecord[], rules: FineRules) {
   return calculateAbsenceFine(
     examineeRecords
       .filter((record) => !record.attended)
       .map((record) => ({ slot: record.slot, excused: record.excused })),
-    isAccountable,
     rules,
   );
 }
@@ -136,6 +133,19 @@ export function RecitationView() {
   const [target, setTarget] = useState<RecitationTarget | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const recitationOrder = useRowOrder('recitation', data.rows, setOrderError);
+  const orderedRows = recitationOrder.orderedRows;
+  const canReorder = isAdmin && orderedRows.length > 1;
+  const sortable = useSortableRows(
+    orderedRows.map((row) => row.examinee_id),
+    canReorder ? recitationOrder.reorder : undefined,
+  );
+  const rowByExaminee = new Map(orderedRows.map((row) => [row.examinee_id, row]));
+  const shownRows = sortable.displayIds.flatMap((id) => {
+    const row = rowByExaminee.get(id);
+    return row ? [row] : [];
+  });
 
   const sheet = data.selectedSheet;
 
@@ -183,7 +193,6 @@ export function RecitationView() {
         row.examinee_id,
         recitationFine(
           records.filter((record) => record.examinee_id === row.examinee_id),
-          row.examinee.is_accountable !== false,
           data.fineRules,
         ),
       );
@@ -264,7 +273,7 @@ export function RecitationView() {
           <p className="mt-1 max-w-2xl text-xs leading-6 text-teal-100/80 sm:text-sm">
             سجّل يوم السرد لكل مختبَر في الأسبوع: المقدار المسرود، الحضور والأخطاء.
             {describeFineRules(data.fineRules, formatNumber)}.
-            اضغط أي خانة لعرض التفاصيل{isAdmin ? ' أو تعديلها' : ''}.
+            اضغط أي خانة لعرض التفاصيل{isAdmin ? ' أو تعديلها، واسحب الصف من علامة ⋮⋮ بجوار الاسم لتغيير ترتيبه' : ''}.
           </p>
           {sheet ? (
             <div className="mt-5 grid max-w-xl grid-cols-3 gap-2">
@@ -352,10 +361,16 @@ export function RecitationView() {
             اسحب الجدول أفقيًا لعرض باقي الأسابيع
           </div>
           <div className="overflow-x-auto overscroll-x-contain">
-            <table className="w-full min-w-[580px] table-fixed border-collapse text-right">
+            <table
+              className={cn(
+                'w-full table-fixed border-collapse text-right',
+                canReorder ? 'min-w-[600px]' : 'min-w-[580px]',
+                sortable.draggingId && 'select-none',
+              )}
+            >
               <caption className="sr-only">جدول السرد الأسبوعي</caption>
               <colgroup>
-                <col className="w-[112px] sm:w-52" />
+                <col className={canReorder ? 'w-[132px] sm:w-60' : 'w-[112px] sm:w-52'} />
                 {slots.map((slot) => (
                   <col key={slot} />
                 ))}
@@ -382,31 +397,43 @@ export function RecitationView() {
                 </tr>
               </thead>
               <tbody>
-                {data.rows.map((row) => {
+                {shownRows.map((row) => {
                   const total = slots.reduce(
                     (sum, slot) => sum + (byCell.get(cellKey(row.examinee_id, slot))?.score ?? 0),
                     0,
                   );
                   const isMine = user?.examineeId === row.examinee_id;
                   const fines = finesByExaminee.get(row.examinee_id);
-                  const isAccountable = row.examinee.is_accountable !== false;
+                  const isDragging = sortable.draggingId === row.examinee_id;
                   return (
                     <tr
                       key={row.id}
+                      ref={sortable.registerRow(row.examinee_id)}
                       className={cn(
                         'group border-b border-stone-100 last:border-b-0 hover:bg-stone-50/70',
                         isMine && 'bg-teal-50/40',
+                        isDragging && 'relative z-30 bg-teal-50 shadow-[0_8px_24px_-12px_rgba(15,118,110,0.6)] ring-2 ring-teal-400',
                       )}
                     >
                       <td
                         className={cn(
                           'sticky start-0 z-10 px-2 py-2 sm:px-4',
-                          isMine ? 'bg-teal-50/80' : 'bg-[#fbf7ee] group-hover:bg-stone-50',
+                          isDragging
+                            ? 'bg-teal-50'
+                            : isMine ? 'bg-teal-50/80' : 'bg-[#fbf7ee] group-hover:bg-stone-50',
                         )}
                       >
-                        <p className="truncate text-xs font-bold text-stone-900 sm:text-sm" title={row.examinee.name}>
-                          {row.examinee.name}
-                        </p>
+                        <div className="flex items-center gap-1.5">
+                          {canReorder ? (
+                            <DragHandle
+                              active={isDragging}
+                              {...sortable.handleProps(row.examinee_id, row.examinee.name)}
+                            />
+                          ) : null}
+                          <p className="min-w-0 truncate text-xs font-bold text-stone-900 sm:text-sm" title={row.examinee.name}>
+                            {row.examinee.name}
+                          </p>
+                        </div>
                       </td>
                       {slots.map((slot) => (
                         <td key={slot} className="px-0.5 py-1 sm:px-1.5">
@@ -424,8 +451,7 @@ export function RecitationView() {
                         </span>
                       </td>
                       <td className="px-0.5 py-1 text-center">
-                        {isAccountable ? (
-                          <span
+                        <span
                             dir="ltr"
                             title={
                               fines && fines.unexcused + fines.excused > 0
@@ -441,9 +467,6 @@ export function RecitationView() {
                           >
                             {formatFine(fines?.fine ?? 0)}
                           </span>
-                        ) : (
-                          <span className="text-[10px] font-bold text-stone-500">معفي</span>
-                        )}
                       </td>
                     </tr>
                   );
@@ -460,7 +483,7 @@ export function RecitationView() {
           sheetId={sheet.id}
           sheetTitle={sheet.title}
           slots={slots}
-          examinees={data.rows}
+          examinees={orderedRows}
           recordFor={recordFor}
           onClose={() => setBulkOpen(false)}
           onSave={handleBulkSave}
@@ -477,6 +500,9 @@ export function RecitationView() {
       />
 
       {toast ? <Toast message={toast} tone="success" onClose={closeToast} duration={2400} /> : null}
+      {orderError ? (
+        <Toast message={orderError} tone="error" onClose={() => setOrderError(null)} />
+      ) : null}
     </div>
   );
 }

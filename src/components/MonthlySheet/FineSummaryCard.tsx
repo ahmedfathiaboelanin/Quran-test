@@ -62,7 +62,7 @@ export function FineSummaryCard({
               total < 0 ? 'text-rose-700' : 'text-emerald-700',
             )}
           >
-            {isAccountable ? formatFine(total) : 'معفي'}
+            {formatFine(total)}
           </p>
         </div>
       </div>
@@ -94,7 +94,7 @@ export function FineSummaryCard({
                     fine < 0 ? 'text-rose-700' : 'text-emerald-700',
                   )}
                 >
-                  {isAccountable ? (fine < 0 ? formatFine(fine) : 'مجانًا') : '—'}
+                  {fine < 0 ? formatFine(fine) : 'مجانًا'}
                 </span>
               </>
             );
@@ -117,7 +117,10 @@ export function FineSummaryCard({
         </ul>
       )}
 
-      <p className="mt-2 text-[10px] leading-5 text-stone-500">{rulesText}.</p>
+      <p className="mt-2 text-[10px] leading-5 text-stone-500">
+        {rulesText}.
+        {isAccountable ? '' : ' أنت معفي من مكافأة وغرامة الدرجات، لكن غرامة الغياب تُطبّق على الجميع.'}
+      </p>
     </section>
   );
 }

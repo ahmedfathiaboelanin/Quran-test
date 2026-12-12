@@ -12,13 +12,15 @@ import {
 } from '../../types/monthlySheet';
 import { cn, formatNumber } from '../../utils/helpers';
 import {
-  calculateMonthlyAmount,
+  calculateRecordAmount,
+  cancelledReward,
   calculateTotalMistakes,
   getDroppedWeek,
 } from '../../utils/monthlyRecords';
 import { DEFAULT_FINE_RULES, calculateAbsenceFine, describeFineRules } from '../../utils/absences';
 import type { FineRules } from '../../utils/absences';
 import { Button } from '../ui/Button';
+import { DragHandle, useSortableRows } from '../ui/SortableRows';
 import { EditableNumberCell } from './EditableNumberCell';
 
 interface MonthlyRecordTableProps {
@@ -38,6 +40,8 @@ interface MonthlyRecordTableProps {
   /** Opens the absence editor of one cell (examiner only). */
   onOpenAbsence?: (row: MonthlyRecordRow, slot: SheetSlot) => void;
   fineRules?: FineRules;
+  /** Examiner only: saves a new row order (examinee ids, top first). */
+  onReorder?: (examineeIds: string[]) => void;
 }
 
 function AbsenceChip({
@@ -232,7 +236,19 @@ export function MonthlyRecordTable({
   absences = [],
   onOpenAbsence,
   fineRules = DEFAULT_FINE_RULES,
+  onReorder,
 }: MonthlyRecordTableProps) {
+  const canReorder = canEdit && Boolean(onReorder) && rows.length > 1;
+  const sortable = useSortableRows(
+    rows.map((row) => row.examinee_id),
+    canReorder ? onReorder : undefined,
+  );
+  const rowByExaminee = new Map(rows.map((row) => [row.examinee_id, row]));
+  const shownRows = sortable.displayIds.flatMap((id) => {
+    const row = rowByExaminee.get(id);
+    return row ? [row] : [];
+  });
+
   if (rows.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-stone-300 bg-[#fbf7ee]/70 px-5 py-12 text-center">
@@ -268,11 +284,12 @@ export function MonthlyRecordTable({
         <table
           className={cn(
             'w-full table-fixed border-collapse text-right',
-            hasFifthWeek ? 'min-w-[612px]' : 'min-w-[552px]',
+            sortable.draggingId && 'select-none',
+            hasFifthWeek ? 'min-w-[632px]' : 'min-w-[572px]',
           )}
         >
           <colgroup>
-            <col className="w-[112px] sm:w-52" />
+            <col className={canReorder ? 'w-[132px] sm:w-60' : 'w-[112px] sm:w-52'} />
             {weekSlots.map((slot) => (
               <col key={slot} className="w-[60px] sm:w-20" />
             ))}
@@ -328,16 +345,18 @@ export function MonthlyRecordTable({
           </thead>
 
           <tbody>
-            {rows.map((row) => {
+            {shownRows.map((row) => {
               const isAccountable = row.examinee?.is_accountable !== false;
               const total = calculateTotalMistakes(row);
-              const scoreAmount = calculateMonthlyAmount(total, isAccountable);
               const dropped = getDroppedWeek(row);
               const rowAbsences = absences.filter(
                 (absence) => absence.examinee_id === row.examinee_id && row[absence.slot] === null,
               );
+              const hasUnexcused = rowAbsences.some((absence) => !absence.excused);
+              const scoreAmount = calculateRecordAmount(row, isAccountable, hasUnexcused);
+              const lostReward = cancelledReward(row, isAccountable, hasUnexcused);
               const absenceBySlot = new Map(rowAbsences.map((absence) => [absence.slot, absence]));
-              const fines = calculateAbsenceFine(rowAbsences, isAccountable, fineRules);
+              const fines = calculateAbsenceFine(rowAbsences, fineRules);
               const amount = scoreAmount + fines.fine;
               const cellProps = (slot: SheetSlot) => ({
                 absence: absenceBySlot.get(slot),
@@ -346,20 +365,31 @@ export function MonthlyRecordTable({
               });
 
               const isHighlighted = highlightExamineeId && row.examinee_id === highlightExamineeId;
+              const isDragging = sortable.draggingId === row.examinee_id;
 
               return (
                 <tr
                   key={row.id}
+                  ref={sortable.registerRow(row.examinee_id)}
                   className={cn(
                     'group border-b border-stone-100 transition-colors last:border-b-0 hover:bg-stone-50/70',
                     isHighlighted ? 'bg-teal-50/40' : '',
+                    isDragging && 'relative z-30 bg-teal-50 shadow-[0_8px_24px_-12px_rgba(15,118,110,0.6)] ring-2 ring-teal-400',
                   )}
                 >
                   <td className={cn(
                     'sticky start-0 z-10 px-2 py-2 transition-colors sm:px-4 sm:py-2.5',
-                    isHighlighted ? 'bg-teal-50/80 font-bold' : 'bg-[#fbf7ee] group-hover:bg-stone-50',
+                    isDragging
+                      ? 'bg-teal-50'
+                      : isHighlighted ? 'bg-teal-50/80 font-bold' : 'bg-[#fbf7ee] group-hover:bg-stone-50',
                   )}>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2">
+                      {canReorder ? (
+                        <DragHandle
+                          active={isDragging}
+                          {...sortable.handleProps(row.examinee_id, row.examinee.name)}
+                        />
+                      ) : null}
                       <span
                         className={cn(
                           'hidden h-8 w-8 shrink-0 place-items-center rounded-lg text-xs font-bold sm:grid',
@@ -445,7 +475,7 @@ export function MonthlyRecordTable({
                   </td>
 
                   <td className="px-0.5 py-1.5 sm:px-2 sm:py-2">
-                    {isAccountable ? (
+                    {isAccountable || fines.fine < 0 ? (
                       <span
                         dir="ltr"
                         className={cn(
@@ -453,29 +483,38 @@ export function MonthlyRecordTable({
                           amountTone(amount),
                         )}
                         title={
-                          fines.fine < 0
-                            ? `مبلغ الدرجات ${formatSignedAmount(scoreAmount)} + غرامة الغياب ${formatSignedAmount(fines.fine)}`
-                            : `يُحسب المبلغ تلقائيًا من المجموع (${formatNumber(total)})`
+                          !isAccountable
+                            ? `معفي من مكافأة وغرامة الدرجات، وتُطبّق عليه غرامة الغياب ${formatSignedAmount(fines.fine)}`
+                            : lostReward > 0
+                              ? `أُلغيت مكافأة الدرجات (${formatSignedAmount(lostReward)}) بسبب الغياب بدون عذر، وغرامة الغياب ${formatSignedAmount(fines.fine)}`
+                            : fines.fine < 0
+                              ? `مبلغ الدرجات ${formatSignedAmount(scoreAmount)} + غرامة الغياب ${formatSignedAmount(fines.fine)}`
+                              : `يُحسب المبلغ تلقائيًا من المجموع (${formatNumber(total)})`
                         }
                         aria-label={`${row.examinee.name} — المبلغ ${formatNumber(amount)}`}
                       >
                         {formatSignedAmount(amount)}
                       </span>
-                    ) : null}
-                    {isAccountable && fines.fine < 0 ? (
-                      <span className="mt-0.5 block text-center text-[9px] font-bold text-rose-700" dir="rtl">
-                        منها غياب <span dir="ltr">{formatSignedAmount(fines.fine)}</span>
-                      </span>
-                    ) : null}
-                    {isAccountable ? null : (
+                    ) : (
                       <span
                         className="inline-flex min-w-12 items-center justify-center rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-bold text-stone-600 sm:min-w-14 sm:px-2.5 sm:py-1 sm:text-xs"
-                        title="معفي من المكافآت والغرامات المالية"
-                        aria-label={`${row.examinee.name} — معفي من المكافآت والغرامات`}
+                        title="معفي من مكافأة وغرامة الدرجات (غرامة الغياب تُطبّق عليه إن غاب)"
+                        aria-label={`${row.examinee.name} — معفي من مكافأة وغرامة الدرجات`}
                       >
                         معفي
                       </span>
                     )}
+                    {fines.fine < 0 ? (
+                      <span className="mt-0.5 block text-center text-[9px] font-bold text-rose-700" dir="rtl">
+                        {isAccountable ? (
+                          <>
+                            {lostReward > 0 ? 'بلا مكافأة • ' : ''}منها غياب <span dir="ltr">{formatSignedAmount(fines.fine)}</span>
+                          </>
+                        ) : (
+                          'معفي — غرامة غياب فقط'
+                        )}
+                      </span>
+                    ) : null}
                   </td>
                 </tr>
               );
@@ -488,7 +527,7 @@ export function MonthlyRecordTable({
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" />
         <p>
           {canEdit
-            ? `المجموع = مجموع الأسابيع المسجّلة − أعلى أسبوع + درجة المراجعة الشهرية. ويُحسب المبلغ تلقائيًا من المجموع ومنه غرامات الغياب (${describeFineRules(fineRules, formatNumber)}). اضغط خانة الغياب لعرض تفاصيله. مرّر على الخانة واضغط أيقونة الغياب لتسجيله؛ وإذا سُجّلت درجة أسبوع وقبله أسابيع فارغة تُسجّل غيابًا بدون عذر تلقائيًا (تظهر بعلامة *). تقبل خانات الدرجات الكسور العشرية، وتُحفظ عند مغادرة الخانة أو الضغط على Enter. مرّر على الخانة واضغط أيقونة التفاصيل لعرض أسئلة الاختبار وأخطائه.`
+            ? `المجموع = مجموع الأسابيع المسجّلة − أعلى أسبوع + درجة المراجعة الشهرية. ويُحسب المبلغ تلقائيًا من المجموع (ولا مكافأة لمن ليس له أي درجة مسجّلة في الشهر أو غاب بدون عذر، والخصومات تبقى) ومنه غرامات الغياب (${describeFineRules(fineRules, formatNumber)}). اسحب الصف من علامة ⋮⋮ بجوار الاسم لتغيير ترتيبه. اضغط خانة الغياب لعرض تفاصيله. مرّر على الخانة واضغط أيقونة الغياب لتسجيله؛ وإذا سُجّلت درجة أسبوع وقبله أسابيع فارغة تُسجّل غيابًا بدون عذر تلقائيًا (تظهر بعلامة *). تقبل خانات الدرجات الكسور العشرية، وتُحفظ عند مغادرة الخانة أو الضغط على Enter. مرّر على الخانة واضغط أيقونة التفاصيل لعرض أسئلة الاختبار وأخطائه.`
             : 'وضع استعراض النتائج: الدرجات والمبالغ معروضة للاطلاع فقط (المجموع = مجموع الأسابيع − أعلى أسبوع + المراجعة الشهرية، والمبلغ يشمل غرامات الغياب). اضغط أي درجة لعرض أسئلة الاختبار وأخطائه.'}
         </p>
       </div>

@@ -67,6 +67,42 @@ export function calculateMonthlyAmount(
   return -Math.round(total * 100 * 100) / 100;
 }
 
+/** True when the record has at least one score (a week or the monthly exam). */
+export function hasRecordedScore(record: ScoreInput): boolean {
+  return [...WEEK_SLOTS, 'monthly_exam' as const].some((slot) => {
+    const value = record[slot];
+    return typeof value === 'number' && Number.isFinite(value);
+  });
+}
+
+/**
+ * Score amount of one monthly record. A month without any recorded score
+ * (absent every time, or nothing entered yet) earns no reward and no penalty:
+ * an empty total of 0 must not count as "no mistakes" (+500).
+ *
+ * An unexcused test absence in the month cancels the reward (+500 / +200);
+ * penalties still apply. Excused absences do not cancel it.
+ */
+export function calculateRecordAmount(
+  record: ScoreInput,
+  isAccountable: boolean = true,
+  hasUnexcusedAbsence: boolean = false,
+): number {
+  if (!hasRecordedScore(record)) return 0;
+  const amount = calculateMonthlyAmount(calculateTotalMistakes(record), isAccountable);
+  return hasUnexcusedAbsence && amount > 0 ? 0 : amount;
+}
+
+/** The reward an unexcused absence cancelled (0 when nothing was cancelled). */
+export function cancelledReward(
+  record: ScoreInput,
+  isAccountable: boolean,
+  hasUnexcusedAbsence: boolean,
+): number {
+  if (!hasUnexcusedAbsence) return 0;
+  return calculateRecordAmount(record, isAccountable) - calculateRecordAmount(record, isAccountable, true);
+}
+
 /** Returns the weekly score that the rule drops, or null when no week is recorded. */
 export function getDroppedWeek(record: ScoreInput): number | null {
   const weeks = recordedWeekValues(record);

@@ -47,7 +47,7 @@ export interface TestDetailsTarget {
    */
   recitation?: RecitationRecord | null;
   recitationFine?: number;
-  /** False for exempt examinees: fines show as exempt. */
+  /** False for exempt examinees (no score reward/penalty; absence fines still apply). */
   isAccountable?: boolean;
 }
 
@@ -67,7 +67,6 @@ function AbsenceCard({
   reason,
   fine,
   autoMarked,
-  isAccountable,
   autoNote,
   onEdit,
 }: {
@@ -75,7 +74,6 @@ function AbsenceCard({
   reason: string;
   fine: number;
   autoMarked: boolean;
-  isAccountable: boolean;
   autoNote: string;
   onEdit?: () => void;
 }) {
@@ -112,11 +110,11 @@ function AbsenceCard({
               fine < 0 ? 'text-rose-700' : 'text-emerald-700',
             )}
           >
-            {isAccountable ? formatFine(fine) : 'معفي'}
+            {formatFine(fine)}
           </p>
         </div>
       </div>
-      {isAccountable && excused && fine === 0 ? (
+      {excused && fine === 0 ? (
         <p className="mt-2 text-[11px] text-amber-900">غياب بعذر بدون غرامة (من المرات المجانية في الشهر).</p>
       ) : null}
       {autoMarked ? (
@@ -135,11 +133,9 @@ function AbsenceCard({
 function RecitationSection({
   recitation,
   fine,
-  isAccountable,
 }: {
   recitation: RecitationRecord | null;
   fine: number;
-  isAccountable: boolean;
 }) {
   return (
     <section className="space-y-3">
@@ -157,7 +153,6 @@ function RecitationSection({
           reason={recitation.notes}
           fine={fine}
           autoMarked={recitation.auto_marked}
-          isAccountable={isAccountable}
           autoNote="سُجّل هذا الغياب تلقائيًا لأن سرد أسبوع لاحق سُجّل قبله."
         />
       ) : (
@@ -351,7 +346,6 @@ export function TestDetailsDialog({ target, onClose, onEditAbsence }: TestDetail
       : details.questions
     : [];
   const absence = target?.absence ?? null;
-  const isAccountable = target?.isAccountable !== false;
   const weekFine =
     (absence ? target?.absenceFine ?? 0 : 0) +
     (target?.recitation && !target.recitation.attended ? target.recitationFine ?? 0 : 0);
@@ -380,7 +374,7 @@ export function TestDetailsDialog({ target, onClose, onEditAbsence }: TestDetail
             label="الدرجة"
             value={absence ? 'غائب' : shownScore === null ? '—' : formatPoints(shownScore)}
           />
-          {isAccountable && weekFine < 0 ? (
+          {weekFine < 0 ? (
             <ScoreBadge label="غرامة الأسبوع" value={formatFine(weekFine)} />
           ) : null}
         </div>
@@ -403,7 +397,6 @@ export function TestDetailsDialog({ target, onClose, onEditAbsence }: TestDetail
             reason={absence.reason}
             fine={target?.absenceFine ?? 0}
             autoMarked={absence.auto_marked}
-            isAccountable={isAccountable}
             autoNote="سُجّل هذا الغياب تلقائيًا لأن درجة أسبوع لاحق سُجّلت قبله، ويبقى بدون عذر حتى يضيف المختبر العذر."
             onEdit={onEditAbsence}
           />
@@ -506,7 +499,6 @@ export function TestDetailsDialog({ target, onClose, onEditAbsence }: TestDetail
           <RecitationSection
             recitation={target.recitation}
             fine={target.recitationFine ?? 0}
-            isAccountable={isAccountable}
           />
         </div>
       ) : null}

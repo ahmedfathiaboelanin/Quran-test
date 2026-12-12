@@ -22,6 +22,7 @@ import {
 } from './testSessionService';
 import {
   calculateMonthlyAmount,
+  calculateRecordAmount,
   calculateTotalMistakes,
 } from '../utils/monthlyRecords';
 
@@ -143,7 +144,7 @@ function mapMonthlyRecord(row: DbRow): MonthlyRecord {
   return {
     ...record,
     total_mistakes: totalMistakes,
-    amount: calculateMonthlyAmount(totalMistakes),
+    amount: calculateRecordAmount(record),
   };
 }
 
@@ -515,7 +516,7 @@ export async function fetchSheetRows(sheetId: string): Promise<MonthlyRecordRow[
       if (!examinee) return [];
       const isAccountable = examinee.is_accountable !== false;
       const totalMistakes = calculateTotalMistakes(record);
-      const amount = isAccountable ? calculateMonthlyAmount(totalMistakes) : 0;
+      const amount = calculateRecordAmount(record, isAccountable);
       return [{ ...record, total_mistakes: totalMistakes, amount, examinee }];
     })
     .sort((a, b) => {

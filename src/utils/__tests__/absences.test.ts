@@ -37,9 +37,11 @@ describe('calculateAbsenceFine', () => {
     expect(summary.fine).toBe(-250);
   });
 
-  it('charges nothing to an exempt examinee', () => {
-    const summary = calculateAbsenceFine([{ slot: 'week_1', excused: false }], false);
-    expect(summary.fine).toBe(0);
+  it('does not take exemption into account (exempt examinees pay absence fines too)', () => {
+    // calculateAbsenceFine has no exemption input: the same absences give the
+    // same fine for every examinee.
+    const summary = calculateAbsenceFine([{ slot: 'week_1', excused: false }]);
+    expect(summary.fine).toBe(-200);
     expect(summary.unexcused).toBe(1);
   });
 
@@ -78,7 +80,6 @@ describe('custom fine rules', () => {
         { slot: 'week_3', excused: true },
         { slot: 'week_4', excused: false },
       ],
-      true,
       { unexcusedFine: 300, excusedFine: 75, freeExcused: 2 },
     );
     expect(summary.fine).toBe(-375);
