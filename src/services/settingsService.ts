@@ -4,6 +4,8 @@ import {
   normalizeFineRules,
 } from '../utils/absences';
 import type { FineRules } from '../utils/absences';
+import { normalizeRowOrder } from '../utils/rowOrder';
+import type { RowOrderTable } from '../utils/rowOrder';
 import { MonthlySheetServiceError } from './monthlySheetService';
 import { isMissingTableError } from './testSessionService';
 
@@ -75,4 +77,70 @@ export async function saveFineRules(input: FineRules): Promise<FineRules> {
   }
   cacheFineRules(rules);
   return rules;
+}
+
+// ---------------------------------------------------------------------------
+// Row order of the monthly and recitation tables (examinee ids, top first)
+// ---------------------------------------------------------------------------
+
+const rowOrderKey = (table: RowOrderTable) => `row_order_${table}`;
+const rowOrderCacheKey = (table: RowOrderTable) => `quran_cached_row_order_${table}_v1`;
+
+/** Last known order, so the table keeps its order offline and on first paint. */
+export function getCachedRowOrder(table: RowOrderTable): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(rowOrderCacheKey(table));
+    return raw ? normalizeRowOrder(JSON.parse(raw)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function cacheRowOrder(table: RowOrderTable, order: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(rowOrderCacheKey(table), JSON.stringify(order));
+  } catch {
+    // The cache is only an offline convenience.
+  }
+}
+
+/** Loads the saved order; an empty list means the default order. */
+export async function fetchRowOrder(table: RowOrderTable): Promise<string[]> {
+  const client = await getSupabaseClient();
+  const { data, error } = await client
+    .from('app_settings')
+    .select('value')
+    .eq('key', rowOrderKey(table))
+    .maybeSingle();
+
+  if (error) {
+    if (isMissingTableError(error)) return getCachedRowOrder(table);
+    throw new MonthlySheetServiceError('تعذّر تحميل ترتيب الصفوف.', error);
+  }
+  const order = data ? normalizeRowOrder((data as { value: unknown }).value) : [];
+  cacheRowOrder(table, order);
+  return order;
+}
+
+/** Saves the order for everyone; it is kept on this device even if saving fails. */
+export async function saveRowOrder(table: RowOrderTable, input: string[]): Promise<string[]> {
+  const order = normalizeRowOrder(input);
+  cacheRowOrder(table, order);
+  const client = await getSupabaseClient();
+  const { error } = await client
+    .from('app_settings')
+    .upsert({ key: rowOrderKey(table), value: order }, { onConflict: 'key' });
+
+  if (error) {
+    if (isMissingTableError(error)) {
+      throw new MonthlySheetServiceError(
+        'حُفظ الترتيب على هذا الجهاز فقط. لحفظه للجميع طبّق ملف الترحيل 20261210000000_app_settings_fines.sql.',
+        error,
+      );
+    }
+    throw new MonthlySheetServiceError('تعذّر حفظ ترتيب الصفوف.', error);
+  }
+  return order;
 }

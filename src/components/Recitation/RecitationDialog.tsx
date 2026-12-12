@@ -277,9 +277,7 @@ export function RecitationDialog({
               ) : null}
               {!record.attended ? (
                 <span className="ms-auto text-xs font-extrabold tabular-nums" dir="ltr">
-                  {target?.isAccountable === false
-                    ? 'معفي'
-                    : (target?.fine ?? 0) < 0
+                  {(target?.fine ?? 0) < 0
                       ? `−${formatNumber(Math.abs(target?.fine ?? 0))}`
                       : 'بدون غرامة'}
                 </span>

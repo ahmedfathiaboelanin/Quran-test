@@ -59,11 +59,11 @@ const slotOrder = (slot: SheetSlot) => SHEET_SLOTS.indexOf(slot);
  *   first excused absence      → free
  *   every later excused one    → −50
  * Excused absences are taken in week order, so the earliest ones are the free
- * ones. Exempt examinees pay nothing.
+ * ones. Absence fines apply to every examinee, exempt ones included: being
+ * exempt only cancels the score reward/penalty (see calculateMonthlyAmount).
  */
 export function calculateAbsenceFine(
   absences: readonly AbsenceLike[],
-  isAccountable = true,
   rules: FineRules = DEFAULT_FINE_RULES,
 ): AbsenceFineSummary {
   const sorted = [...absences].sort((a, b) => slotOrder(a.slot) - slotOrder(b.slot));
@@ -86,7 +86,7 @@ export function calculateAbsenceFine(
         fine = rules.excusedFine;
       }
     }
-    bySlot[absence.slot] = isAccountable && fine > 0 ? -fine : 0;
+    bySlot[absence.slot] = fine > 0 ? -fine : 0;
   }
 
   const fine = Object.values(bySlot).reduce((sum, value) => sum + (value ?? 0), 0);

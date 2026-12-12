@@ -28,7 +28,7 @@ import type {
   SheetSlot,
 } from '../../types/monthlySheet';
 import {
-  calculateMonthlyAmount,
+  calculateRecordAmount,
   calculateTotalMistakes,
 } from '../../utils/monthlyRecords';
 import { calculateAbsenceFine, describeFineRules } from '../../utils/absences';
@@ -43,6 +43,7 @@ import { FineSummaryCard } from './FineSummaryCard';
 import type { FineLine } from './FineSummaryCard';
 import { ManageExamineesDialog } from './ManageExamineesDialog';
 import { MonthlyRecordTable } from './MonthlyRecordTable';
+import { useRowOrder } from '../../hooks/useRowOrder';
 import { TestDetailsDialog } from './TestDetailsDialog';
 import type { TestDetailsTarget } from './TestDetailsDialog';
 
@@ -185,6 +186,11 @@ export function MonthlySheetView() {
   const [toast, setToast] = useState<ToastState>(null);
   const [detailsTarget, setDetailsTarget] = useState<TestDetailsTarget | null>(null);
   const closeToast = useCallback(() => setToast(null), []);
+  const showOrderError = useCallback(
+    (message: string) => setToast({ message, tone: 'error' }),
+    [],
+  );
+  const monthlyOrder = useRowOrder('monthly', data.rows, showOrderError);
   const closeDetails = useCallback(() => setDetailsTarget(null), []);
   const [absenceCell, setAbsenceCell] = useState<{
     row: MonthlyRecordRow;
@@ -234,8 +240,8 @@ export function MonthlySheetView() {
         testAbsences,
         recitations,
         recitationAbsences,
-        test: calculateAbsenceFine(testAbsences, isAccountable, data.fineRules),
-        recitation: calculateAbsenceFine(recitationAbsences, isAccountable, data.fineRules),
+        test: calculateAbsenceFine(testAbsences, data.fineRules),
+        recitation: calculateAbsenceFine(recitationAbsences, data.fineRules),
       };
     },
     [data.absences, data.fineRules, data.recitations],
@@ -303,9 +309,10 @@ export function MonthlySheetView() {
     () =>
       data.rows.reduce((sum, row) => {
         const isAccountable = row.examinee?.is_accountable !== false;
-        const mistakes = calculateTotalMistakes(row);
-        const amount = calculateMonthlyAmount(mistakes, isAccountable);
-        return sum + amount + finesFor(row).test.fine;
+        const fines = finesFor(row);
+        const hasUnexcused = fines.testAbsences.some((absence) => !absence.excused);
+        const amount = calculateRecordAmount(row, isAccountable, hasUnexcused);
+        return sum + amount + fines.test.fine;
       }, 0),
     [data.rows, finesFor],
   );
@@ -661,7 +668,7 @@ export function MonthlySheetView() {
               <TableSkeleton />
             ) : (
               <MonthlyRecordTable
-                rows={data.rows}
+                rows={monthlyOrder.orderedRows}
                 hasFifthWeek={Boolean(data.selectedSheet?.has_fifth_week)}
                 onSaveRecord={handleSaveRecord}
                 onManageExaminees={() => setManageOpen(true)}
@@ -671,6 +678,7 @@ export function MonthlySheetView() {
                 absences={data.absences}
                 onOpenAbsence={isAdmin ? openAbsence : undefined}
                 fineRules={data.fineRules}
+                onReorder={isAdmin ? monthlyOrder.reorder : undefined}
               />
             )}
           </>

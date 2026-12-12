@@ -4,6 +4,9 @@ import {
   calculateTotalMistakes,
   getDroppedWeek,
   getRecordedSlots,
+  calculateRecordAmount,
+  hasRecordedScore,
+  cancelledReward,
 } from '../monthlyRecords';
 
 describe('calculateTotalMistakes', () => {
@@ -188,5 +191,50 @@ describe('weekly score helpers', () => {
 
   it('returns null when no week is recorded', () => {
     expect(getDroppedWeek({ monthly_exam: 2 })).toBeNull();
+  });
+});
+
+describe('calculateRecordAmount', () => {
+  const empty = {
+    week_1: null,
+    week_2: null,
+    week_3: null,
+    week_4: null,
+    week_5: null,
+    monthly_exam: null,
+  };
+
+  it('gives no reward to a month without any recorded score', () => {
+    expect(calculateRecordAmount(empty)).toBe(0);
+    expect(hasRecordedScore(empty)).toBe(false);
+  });
+
+  it('rewards a perfect month once a score is recorded', () => {
+    expect(calculateRecordAmount({ ...empty, week_1: 0 })).toBe(500);
+    expect(calculateRecordAmount({ ...empty, monthly_exam: 0 })).toBe(500);
+  });
+
+  it('applies the usual penalties and exemption', () => {
+    expect(calculateRecordAmount({ ...empty, week_1: 1, week_2: 2, week_3: 0, week_4: 1, monthly_exam: 1 })).toBe(-100);
+    expect(calculateRecordAmount({ ...empty, week_1: 0 }, false)).toBe(0);
+  });
+});
+
+describe('unexcused absence cancels the reward', () => {
+  const base = { week_1: 0, week_2: null, week_3: 0, week_4: 0, week_5: null, monthly_exam: 0 };
+
+  it('removes +500 when there is an unexcused absence', () => {
+    expect(calculateRecordAmount(base, true, true)).toBe(0);
+    expect(cancelledReward(base, true, true)).toBe(500);
+  });
+
+  it('keeps the reward without an unexcused absence', () => {
+    expect(calculateRecordAmount(base, true, false)).toBe(500);
+    expect(cancelledReward(base, true, false)).toBe(0);
+  });
+
+  it('keeps penalties', () => {
+    expect(calculateRecordAmount({ ...base, week_1: 2, week_3: 2, monthly_exam: 3 }, true, true)).toBe(-250);
+    expect(cancelledReward({ ...base, week_1: 2, week_3: 2, monthly_exam: 3 }, true, true)).toBe(0);
   });
 });

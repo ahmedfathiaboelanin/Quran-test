@@ -209,7 +209,7 @@ function ExamineeEditRow({
             title={
               isAccountable
                 ? 'يتم محاسبته: خاضع للمكافآت والغرامات (اضغط للإعفاء)'
-                : 'معفي: لا تُحسب عليه مكافآت أو غرامات (اضغط للمحاسبة)'
+                : 'معفي: لا تُحسب عليه مكافأة أو غرامة الدرجات، وغرامة الغياب تُطبّق عليه (اضغط للمحاسبة)'
             }
             className={cn(
               'inline-flex h-10 items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold transition disabled:opacity-50',
@@ -519,7 +519,7 @@ export function ManageExamineesDialog({
                 <p className="mt-0.5 text-[11px] text-stone-500">
                   {newIsAccountable
                     ? 'يتم محاسبته: يُحسب عليه مبلغ مكافأة أو غرامة حسب مجموع الأخطاء.'
-                    : 'معفي من المحاسبة: لا تُحسب عليه أي مكافآت أو غرامات مالية.'}
+                    : 'معفي من المحاسبة: لا تُحسب عليه مكافأة أو غرامة الدرجات، لكن غرامة الغياب تُطبّق عليه.'}
                 </p>
               </div>
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isSupabaseConfigured } from '../lib/supabase';
 import {
-  calculateMonthlyAmount,
+  calculateRecordAmount,
   calculateTotalMistakes,
 } from '../utils/monthlyRecords';
 import {
@@ -291,7 +291,7 @@ export function useMonthlyData(
             if (row.examinee_id !== examinee.id) return row;
             const isAccountable = examinee.is_accountable !== false;
             const total = calculateTotalMistakes(row);
-            const amount = calculateMonthlyAmount(total, isAccountable);
+            const amount = calculateRecordAmount(row, isAccountable);
             return { ...row, examinee, amount, total_mistakes: total };
           }),
         );
@@ -366,7 +366,7 @@ export function useMonthlyData(
             const isAccountable = row.examinee?.is_accountable !== false;
             const updatedScores = { ...row, ...patch };
             const total = calculateTotalMistakes(updatedScores);
-            const amount = calculateMonthlyAmount(total, isAccountable);
+            const amount = calculateRecordAmount(updatedScores, isAccountable);
             return {
               ...row,
               ...record,
