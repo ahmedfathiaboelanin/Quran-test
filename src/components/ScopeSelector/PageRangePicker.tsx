@@ -191,19 +191,19 @@ export function PageRangePicker({ value, onChange }: PageRangePickerProps) {
       </div>
 
       {isEnabled ? (
-        <div className="space-y-5 rounded-xl border border-teal-100 bg-teal-50/30 p-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-2 text-sm font-semibold text-teal-900">
-              <BookOpenCheck className="h-4 w-4" />
+        <div className="space-y-5 rounded-xl border border-teal-100 bg-teal-50/30 p-3 sm:p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex min-w-0 items-center gap-2 text-sm font-semibold text-teal-900">
+              <BookOpenCheck className="h-4 w-4 shrink-0" />
               من الصفحة {formatNumber(from)} إلى الصفحة {formatNumber(to)}
             </span>
-            <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-teal-700 ring-1 ring-teal-200">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-teal-700 ring-1 ring-teal-200">
               {formatNumber(to - from + 1)} صفحة
             </span>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-4">
+            <div className="min-w-0 space-y-2">
               <span className="flex items-center justify-between text-xs font-semibold text-stone-600">
                 <span>من صفحة</span>
                 <span className="tabular-nums text-teal-700">{formatNumber(from)}</span>
@@ -226,7 +226,7 @@ export function PageRangePicker({ value, onChange }: PageRangePickerProps) {
               />
             </div>
 
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2">
               <span className="flex items-center justify-between text-xs font-semibold text-stone-600">
                 <span>إلى صفحة</span>
                 <span className="tabular-nums text-teal-700">{formatNumber(to)}</span>
