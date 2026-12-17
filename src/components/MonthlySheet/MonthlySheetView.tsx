@@ -38,7 +38,7 @@ import { Toast } from '../ui/Toast';
 import { AbsenceDialog } from './AbsenceDialog';
 import type { AbsenceTarget } from './AbsenceDialog';
 import { CreateSheetDialog } from './CreateSheetDialog';
-import { FineSettingsDialog } from './FineSettingsDialog';
+import { SettingsDialog } from './SettingsDialog';
 import { FineSummaryCard } from './FineSummaryCard';
 import type { FineLine } from './FineSummaryCard';
 import { ManageExamineesDialog } from './ManageExamineesDialog';
@@ -418,7 +418,7 @@ export function MonthlySheetView() {
                       className="border-white/25 bg-white/15 text-white hover:border-white/40 hover:bg-white/25 hover:text-white"
                     >
                       <Settings2 className="h-4 w-4" />
-                      إعدادات الغرامات
+                      الإعدادات
                     </Button>
                     <Button
                       variant="secondary"
@@ -678,6 +678,7 @@ export function MonthlySheetView() {
                 absences={data.absences}
                 onOpenAbsence={isAdmin ? openAbsence : undefined}
                 fineRules={data.fineRules}
+                memorizationHold={data.memorizationHold}
                 onReorder={isAdmin ? monthlyOrder.reorder : undefined}
               />
             )}
@@ -705,15 +706,17 @@ export function MonthlySheetView() {
         }
       />
 
-      <FineSettingsDialog
+      <SettingsDialog
         open={finesOpen}
-        rules={data.fineRules}
-        available={data.fineRulesAvailable}
         onClose={() => setFinesOpen(false)}
-        onSave={async (rules) => {
-          await data.saveFineRules(rules);
-          setToast({ message: 'تم حفظ إعدادات الغرامات.', tone: 'success' });
-        }}
+        available={data.fineRulesAvailable}
+        fineRules={data.fineRules}
+        onSaveFines={data.saveFineRules}
+        holdRule={data.memorizationHold}
+        onSaveHold={data.saveMemorizationHold}
+        scoreRules={data.scoreRules}
+        onSaveScoreRules={data.saveScoreRules}
+        onSaved={() => setToast({ message: 'تم حفظ الإعدادات.', tone: 'success' })}
       />
 
       <AbsenceDialog

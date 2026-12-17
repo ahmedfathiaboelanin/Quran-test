@@ -16,6 +16,7 @@ import { UsageGuideModal } from './components/Help/UsageGuideModal';
 import { LoginModal } from './components/Auth/LoginModal';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { isSupabaseConfigured } from './lib/supabase';
+import { fetchScoreRules } from './services/settingsService';
 import type { TestConfig } from './types';
 
 function AppContent() {
@@ -34,6 +35,14 @@ function AppContent() {
   const handleNewTest = () => {
     engine.resetTest();
   };
+
+  // The test screen needs the mistake weights before the monthly tab loads.
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    fetchScoreRules().catch(() => {
+      // Cached or default weights stay in use offline.
+    });
+  }, []);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });

@@ -259,6 +259,7 @@
 /* Neutral cards and fields. Keep translucent white overlays untouched. */
 .dark [class~="bg-white"],
 .dark [class~="bg-white/50"],
+.dark [class~="bg-white/60"],
 .dark [class~="bg-white/70"],
 .dark [class~="bg-white/80"],
 .dark [class~="bg-white/85"],
@@ -890,6 +891,56 @@ html.dark .overflow-y-auto::-webkit-scrollbar-thumb {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Stop-new-memorization marker in the monthly table. */
+.hold-badge {
+  border: 1px solid #fdba74;
+  background-color: #fff3e8;
+  color: #9a3412;
+}
+
+.hold-dot {
+  background-color: #ea580c;
+  color: #fff;
+  box-shadow: 0 0 0 2px #fbf7ee;
+}
+
+.dark .hold-badge {
+  border-color: rgb(251 146 60 / 0.45);
+  background-color: rgb(154 52 18 / 0.28);
+  color: #fdba74;
+}
+
+.dark .hold-dot {
+  background-color: #f97316;
+  color: #1a0d05;
+  box-shadow: 0 0 0 2px #101a16;
+}
+
+/* Recitation section of the test details dialog (light + dark). */
+.recitation-icon { background-color: #ccebe0; color: #115e4b; }
+.recitation-empty { border-color: #b9d6ca; background-color: #f1f8f4; color: #4b6b5f; }
+.recitation-card { border-color: #cfe3da; background-color: #ffffff; }
+.recitation-muted { color: #6b7d74; }
+.recitation-strong { color: #14231c; }
+.recitation-score.is-clean { background-color: #e3f6ec; color: #116149; box-shadow: inset 0 0 0 1px #a7dcc2; }
+.recitation-score.is-mistakes { background-color: #fdecee; color: #9f1239; box-shadow: inset 0 0 0 1px #f5b8c3; }
+.recitation-stat { border: 1px solid #e4e7e2; background-color: #f7f8f5; color: #1c2a23; }
+.recitation-stat.tone-rose { border-color: #f6c9d1; background-color: #fff1f3; color: #9f1239; }
+.recitation-stat.tone-amber { border-color: #f4d9a4; background-color: #fff8e8; color: #92400e; }
+.recitation-note { background-color: #fff6e0; color: #78350f; }
+
+.dark .recitation-icon { background-color: rgb(45 140 108 / 0.22); color: #8fdcbf; }
+.dark .recitation-empty { border-color: rgb(110 170 145 / 0.35); background-color: rgb(20 40 32 / 0.55); color: #a9c6b9; }
+.dark .recitation-card { border-color: #2c3f37; background-color: #13201a; }
+.dark .recitation-muted { color: #93a89e; }
+.dark .recitation-strong { color: #eef3ef; }
+.dark .recitation-score.is-clean { background-color: rgb(16 185 129 / 0.16); color: #86e2bd; box-shadow: inset 0 0 0 1px rgb(52 211 153 / 0.35); }
+.dark .recitation-score.is-mistakes { background-color: rgb(244 63 94 / 0.16); color: #fda4b4; box-shadow: inset 0 0 0 1px rgb(251 113 133 / 0.35); }
+.dark .recitation-stat { border-color: #2c3b35; background-color: #18261f; color: #e3ebe5; }
+.dark .recitation-stat.tone-rose { border-color: rgb(251 113 133 / 0.3); background-color: rgb(136 19 55 / 0.22); color: #fda4b4; }
+.dark .recitation-stat.tone-amber { border-color: rgb(251 191 36 / 0.3); background-color: rgb(120 53 15 / 0.25); color: #fcd34d; }
+.dark .recitation-note { background-color: rgb(120 53 15 / 0.28); color: #fcd9a0; }
 
 @media print {
   @page {

@@ -139,14 +139,19 @@ function RecitationSection({
 }) {
   return (
     <section className="space-y-3">
-      <h3 className="flex items-center gap-1.5 text-base font-bold text-stone-900">
-        <BookOpenCheck className="h-4 w-4 text-teal-700" />
+      <h3 className="flex items-center gap-2 text-base font-bold text-stone-900">
+        <span className="recitation-icon grid h-7 w-7 place-items-center rounded-lg">
+          <BookOpenCheck className="h-4 w-4" />
+        </span>
         السرد في هذا الأسبوع
       </h3>
       {recitation === null ? (
-        <p className="rounded-xl border border-dashed border-stone-300 bg-white/60 px-4 py-5 text-center text-sm text-stone-500">
-          لم يُسجَّل سرد في هذا الأسبوع.
-        </p>
+        <div className="recitation-empty flex flex-col items-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center">
+          <span className="recitation-icon grid h-10 w-10 place-items-center rounded-full">
+            <BookOpenText className="h-5 w-5" />
+          </span>
+          <p className="text-sm font-semibold">لم يُسجَّل سرد في هذا الأسبوع.</p>
+        </div>
       ) : !recitation.attended ? (
         <AbsenceCard
           excused={recitation.excused}
@@ -156,13 +161,13 @@ function RecitationSection({
           autoNote="سُجّل هذا الغياب تلقائيًا لأن سرد أسبوع لاحق سُجّل قبله."
         />
       ) : (
-        <div className="space-y-2.5 rounded-xl border border-stone-200 bg-white p-4">
+        <div className="recitation-card space-y-3 rounded-xl border p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <p className="text-[11px] font-semibold text-stone-500">المقدار المسرود</p>
-              <p className="text-base font-bold text-stone-900">{recitation.portion || '—'}</p>
+              <p className="recitation-muted text-[11px] font-semibold">المقدار المسرود</p>
+              <p className="recitation-strong text-base font-bold">{recitation.portion || '—'}</p>
               {recitation.recited_on ? (
-                <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-stone-500">
+                <p className="recitation-muted mt-0.5 inline-flex items-center gap-1 text-[11px]">
                   <CalendarDays className="h-3 w-3" />
                   {formatSessionDate(recitation.recited_on)}
                 </p>
@@ -170,22 +175,27 @@ function RecitationSection({
             </div>
             <span
               className={cn(
-                'rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums ring-1',
-                recitation.score === 0
-                  ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
-                  : 'bg-rose-50 text-rose-800 ring-rose-200',
+                'recitation-score rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums',
+                recitation.score === 0 ? 'is-clean' : 'is-mistakes',
               )}
             >
               {formatPoints(recitation.score ?? 0)} درجة
             </span>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            <StatTile label="ردود خاطئة" value={formatNumber(recitation.response_mistakes)} tone="rose" />
-            <StatTile label="تنبيهات" value={formatNumber(recitation.prompt_mistakes)} tone="amber" />
-            <StatTile label="تردد" value={formatNumber(recitation.hesitations)} />
+            {[
+              { label: 'ردود خاطئة', value: recitation.response_mistakes, tone: 'rose' },
+              { label: 'تنبيهات', value: recitation.prompt_mistakes, tone: 'amber' },
+              { label: 'تردد', value: recitation.hesitations, tone: 'stone' },
+            ].map((stat) => (
+              <div key={stat.label} className={`recitation-stat tone-${stat.tone} rounded-xl px-3 py-2.5`}>
+                <p className="text-[10px] font-semibold opacity-80">{stat.label}</p>
+                <p className="mt-0.5 text-lg font-extrabold tabular-nums">{formatNumber(stat.value)}</p>
+              </div>
+            ))}
           </div>
           {recitation.notes ? (
-            <p className="flex items-start gap-1.5 rounded-lg bg-amber-50/70 px-2.5 py-1.5 text-xs leading-5 text-amber-900">
+            <p className="recitation-note flex items-start gap-1.5 rounded-lg px-2.5 py-1.5 text-xs leading-5">
               <NotebookPen className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               {recitation.notes}
             </p>

@@ -19,7 +19,7 @@ import type {
 } from '../../types/monthlySheet';
 import { SHEET_SLOT_LABELS } from '../../types/monthlySheet';
 import { cn, formatNumber } from '../../utils/helpers';
-import { formatPoints } from '../../utils/scoring';
+import { formatPoints, weightLabel } from '../../utils/scoring';
 import { DEFAULT_FINE_RULES } from '../../utils/absences';
 import type { FineRules } from '../../utils/absences';
 import { Button } from '../ui/Button';
@@ -29,6 +29,7 @@ import {
   StatTile,
   formatSessionDate,
 } from '../MonthlySheet/DetailPanel';
+import { getScoreRules } from '../../utils/scoreRules';
 
 export interface RecitationTarget {
   sheetId: string;
@@ -405,21 +406,21 @@ export function RecitationDialog({
             <legend className="mb-1 text-xs font-bold text-stone-700">الأخطاء</legend>
             <Stepper
               label="رد خاطئ"
-              hint="درجة لكل رد"
+              hint={`${weightLabel(getScoreRules().weights.response)} لكل رد`}
               value={draft.response_mistakes}
               onChange={(value) => update('response_mistakes', value)}
               disabled={!draft.attended}
             />
             <Stepper
               label="تنبيه"
-              hint="نصف درجة لكل تنبيه"
+              hint={`${weightLabel(getScoreRules().weights.prompt)} لكل تنبيه`}
               value={draft.prompt_mistakes}
               onChange={(value) => update('prompt_mistakes', value)}
               disabled={!draft.attended}
             />
             <Stepper
               label="تردد"
-              hint="ربع درجة لكل تردد"
+              hint={`${weightLabel(getScoreRules().weights.hesitation)} لكل تردد`}
               value={draft.hesitations}
               onChange={(value) => update('hesitations', value)}
               disabled={!draft.attended}

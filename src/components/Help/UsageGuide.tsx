@@ -6,6 +6,8 @@ import {
   Play,
   SlidersHorizontal,
 } from 'lucide-react';
+import { getScoreRules } from '../../utils/scoreRules';
+import { weightLabel } from '../../utils/scoring';
 
 const STEPS = [
   {
@@ -82,11 +84,11 @@ export function UsageGuide() {
         <span className="font-bold text-stone-700">حساب الدرجة:</span>
         <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-rose-800">
           <AlertCircle className="h-3 w-3" />
-          رد خاطئ = درجة
+          رد خاطئ = {weightLabel(getScoreRules().weights.response)}
         </span>
         <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 font-semibold text-violet-800">
           <AlertCircle className="h-3 w-3" />
-          تنبيه = نصف درجة
+          تنبيه = {weightLabel(getScoreRules().weights.prompt)}
         </span>
         <span className="text-stone-500">
           النتيجة هي مجموع الأخطاء وليست مكافأة على الإجابات الصحيحة — الأقل أفضل،

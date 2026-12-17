@@ -1,4 +1,5 @@
-import { BookOpenCheck, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { BookOpenCheck, Minus, Plus, SlidersHorizontal } from 'lucide-react';
 import type { PageRange } from '../../types';
 import { TOTAL_PAGES } from '../../utils/quranHelpers';
 import { formatNumber, formatPageRange } from '../../utils/helpers';
@@ -18,19 +19,161 @@ const QUICK_RANGES: Array<{ label: string; range: PageRange }> = [
   { label: 'جزء عمّ', range: { from: 582, to: TOTAL_PAGES } },
 ];
 
+/** Converts Arabic-Indic digits and drops anything that is not a digit. */
+function toLatinDigits(raw: string): string {
+  return raw
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, '');
+}
+
+interface PageFieldProps {
+  label: string;
+  value: number;
+  /** Called with a whole page number between 1 and TOTAL_PAGES. */
+  onCommit: (page: number) => void;
+  /** Lowest value typed digits are applied live (otherwise on blur/Enter). */
+  liveMin: number;
+  liveMax: number;
+}
+
+/** Page number field: free typing (can be cleared), +/− buttons, hold to repeat. */
+function PageField({ label, value, onCommit, liveMin, liveMax }: PageFieldProps) {
+  const [draft, setDraft] = useState(String(value));
+  const [focused, setFocused] = useState(false);
+  const valueRef = useRef(value);
+  const commitRef = useRef(onCommit);
+  const timers = useRef<{ delay?: number; repeat?: number }>({});
+  valueRef.current = value;
+  commitRef.current = onCommit;
+
+  useEffect(() => {
+    if (!focused) setDraft(String(value));
+  }, [value, focused]);
+
+  useEffect(() => () => stopRepeat(), []);
+
+  const clamp = (page: number) => Math.min(Math.max(Math.round(page), 1), TOTAL_PAGES);
+
+  const finish = () => {
+    const page = Number(draft);
+    if (draft && Number.isFinite(page)) {
+      const safe = clamp(page);
+      commitRef.current(safe);
+      setDraft(String(safe));
+    } else {
+      setDraft(String(valueRef.current));
+    }
+  };
+
+  const step = (delta: number) => {
+    const next = clamp(valueRef.current + delta);
+    if (next === valueRef.current) return;
+    valueRef.current = next;
+    commitRef.current(next);
+    setDraft(String(next));
+  };
+
+  function stopRepeat() {
+    window.clearTimeout(timers.current.delay);
+    window.clearInterval(timers.current.repeat);
+    timers.current = {};
+  }
+
+  const startRepeat = (delta: number) => {
+    stopRepeat();
+    step(delta);
+    timers.current.delay = window.setTimeout(() => {
+      timers.current.repeat = window.setInterval(() => step(delta), 70);
+    }, 380);
+  };
+
+  const stepButton = (delta: number, text: string) => (
+    <button
+      type="button"
+      aria-label={text}
+      title={text}
+      disabled={delta < 0 ? value <= 1 : value >= TOTAL_PAGES}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        startRepeat(delta);
+      }}
+      onPointerUp={stopRepeat}
+      onPointerLeave={stopRepeat}
+      onPointerCancel={stopRepeat}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          step(delta);
+        }
+      }}
+      onContextMenu={(event) => event.preventDefault()}
+      className="grid h-11 w-11 shrink-0 touch-manipulation select-none place-items-center rounded-lg border border-stone-300 bg-white text-teal-800 transition hover:border-teal-400 hover:bg-teal-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
+    >
+      {delta < 0 ? <Minus className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+    </button>
+  );
+
+  return (
+    <div className="flex items-center gap-2">
+      {stepButton(1, `زيادة ${label}`)}
+      <input
+        type="text"
+        inputMode="numeric"
+        enterKeyHint="done"
+        autoComplete="off"
+        dir="ltr"
+        value={draft}
+        onFocus={(event) => {
+          setFocused(true);
+          event.currentTarget.select();
+        }}
+        onChange={(event) => {
+          const digits = toLatinDigits(event.target.value).slice(0, 3);
+          setDraft(digits);
+          const page = Number(digits);
+          // Apply right away only when it needs no correction; otherwise on blur.
+          if (digits && page >= liveMin && page <= liveMax) commitRef.current(page);
+        }}
+        onBlur={() => {
+          setFocused(false);
+          finish();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            event.currentTarget.blur();
+          } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            step(1);
+          } else if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            step(-1);
+          }
+        }}
+        className="h-11 min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-3 text-center text-base font-bold tabular-nums text-stone-800 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+        aria-label={label}
+      />
+      {stepButton(-1, `إنقاص ${label}`)}
+    </div>
+  );
+}
+
 export function PageRangePicker({ value, onChange }: PageRangePickerProps) {
   const isEnabled = value !== null;
   const from = value?.from ?? 1;
   const to = value?.to ?? TOTAL_PAGES;
 
+  // Moving one end past the other drags the other end along.
   const updateFrom = (nextFrom: number) => {
     const safe = Math.min(Math.max(Math.round(nextFrom), 1), TOTAL_PAGES);
-    onChange({ from: Math.min(safe, to), to });
+    onChange({ from: safe, to: Math.max(to, safe) });
   };
 
   const updateTo = (nextTo: number) => {
     const safe = Math.min(Math.max(Math.round(nextTo), 1), TOTAL_PAGES);
-    onChange({ from, to: Math.max(safe, from) });
+    onChange({ from: Math.min(from, safe), to: safe });
   };
 
   return (
@@ -60,20 +203,17 @@ export function PageRangePicker({ value, onChange }: PageRangePickerProps) {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-2">
+            <div className="space-y-2">
               <span className="flex items-center justify-between text-xs font-semibold text-stone-600">
                 <span>من صفحة</span>
                 <span className="tabular-nums text-teal-700">{formatNumber(from)}</span>
               </span>
-              <input
-                type="number"
-                min={1}
-                max={to}
-                inputMode="numeric"
+              <PageField
+                label="من صفحة"
                 value={from}
-                onChange={(event) => updateFrom(Number(event.target.value))}
-                className="h-10 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-800 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
-                aria-label="من صفحة"
+                onCommit={updateFrom}
+                liveMin={1}
+                liveMax={to}
               />
               <input
                 type="range"
@@ -84,22 +224,19 @@ export function PageRangePicker({ value, onChange }: PageRangePickerProps) {
                 className="w-full accent-teal-600"
                 aria-label="اختيار صفحة البداية"
               />
-            </label>
+            </div>
 
-            <label className="space-y-2">
+            <div className="space-y-2">
               <span className="flex items-center justify-between text-xs font-semibold text-stone-600">
                 <span>إلى صفحة</span>
                 <span className="tabular-nums text-teal-700">{formatNumber(to)}</span>
               </span>
-              <input
-                type="number"
-                min={from}
-                max={TOTAL_PAGES}
-                inputMode="numeric"
+              <PageField
+                label="إلى صفحة"
                 value={to}
-                onChange={(event) => updateTo(Number(event.target.value))}
-                className="h-10 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-800 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
-                aria-label="إلى صفحة"
+                onCommit={updateTo}
+                liveMin={from}
+                liveMax={TOTAL_PAGES}
               />
               <input
                 type="range"
@@ -110,7 +247,7 @@ export function PageRangePicker({ value, onChange }: PageRangePickerProps) {
                 className="w-full accent-teal-600"
                 aria-label="اختيار صفحة النهاية"
               />
-            </label>
+            </div>
           </div>
 
           <div className="flex items-center gap-2 text-xs text-stone-500">

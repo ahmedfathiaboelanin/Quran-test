@@ -18,11 +18,12 @@ import {
 } from 'lucide-react';
 import type { QuestionEvaluation, TestConfig, TestSummary } from '../../types';
 import { cn, formatDate, formatNumber } from '../../utils/helpers';
-import { formatPoints } from '../../utils/scoring';
+import { formatPoints, weightLabel } from '../../utils/scoring';
 import { formatAveragePoints } from '../../utils/testResults';
 import { Button } from '../ui/Button';
 import { SaveTestToSheet } from '../MonthlySheet/SaveTestToSheet';
 import { RevisionList } from './RevisionList';
+import { getScoreRules } from '../../utils/scoreRules';
 
 interface ResultsViewProps {
   summary: TestSummary;
@@ -219,9 +220,10 @@ export function ResultsView({
   const [copied, setCopied] = useState(false);
   const [questionFilter, setQuestionFilter] = useState<'all' | 'mistakes' | 'clean'>('all');
 
-  const responsePoints = summary.responseMistakes * 1;
-  const promptPoints = summary.promptMistakes * 0.5;
-  const hesitationPoints = summary.hesitations * 0.25;
+  const weights = getScoreRules().weights;
+  const responsePoints = summary.responseMistakes * weights.response;
+  const promptPoints = summary.promptMistakes * weights.prompt;
+  const hesitationPoints = summary.hesitations * weights.hesitation;
   const breakdownTotal = responsePoints + promptPoints + hesitationPoints;
   const masteryPercent =
     summary.ratedQuestions > 0
@@ -650,7 +652,7 @@ ${questionsDetails}`;
               {formatNumber(summary.responseMistakes)}
             </p>
             <p className="text-[10px] text-stone-500">
-              {formatNumber(summary.responseMistakes)} × درجة ={' '}
+              {formatNumber(summary.responseMistakes)} × {weightLabel(weights.response)} ={' '}
               {formatPoints(responsePoints)} درجة
             </p>
           </div>
@@ -664,7 +666,7 @@ ${questionsDetails}`;
               {formatNumber(summary.promptMistakes)}
             </p>
             <p className="text-[10px] text-stone-500">
-              {formatNumber(summary.promptMistakes)} × نصف درجة ={' '}
+              {formatNumber(summary.promptMistakes)} × {weightLabel(weights.prompt)} ={' '}
               {formatPoints(promptPoints)} درجة
             </p>
           </div>
@@ -679,7 +681,7 @@ ${questionsDetails}`;
                 {formatNumber(summary.hesitations)}
               </p>
               <p className="text-[10px] text-stone-500">
-                {formatNumber(summary.hesitations)} × ربع درجة ={' '}
+                {formatNumber(summary.hesitations)} × {weightLabel(weights.hesitation)} ={' '}
                 {formatPoints(hesitationPoints)} درجة
               </p>
             </div>

@@ -4,6 +4,17 @@ import {
   normalizeFineRules,
 } from '../utils/absences';
 import type { FineRules } from '../utils/absences';
+import {
+  DEFAULT_MEMORIZATION_HOLD,
+  normalizeMemorizationHold,
+} from '../utils/memorizationHold';
+import type { MemorizationHoldRule } from '../utils/memorizationHold';
+import {
+  getScoreRules,
+  normalizeScoreRules,
+  setScoreRules,
+} from '../utils/scoreRules';
+import type { ScoreRules } from '../utils/scoreRules';
 import { normalizeRowOrder } from '../utils/rowOrder';
 import type { RowOrderTable } from '../utils/rowOrder';
 import { MonthlySheetServiceError } from './monthlySheetService';
@@ -76,6 +87,117 @@ export async function saveFineRules(input: FineRules): Promise<FineRules> {
     throw new MonthlySheetServiceError('تعذّر حفظ إعدادات الغرامات.', error);
   }
   cacheFineRules(rules);
+  return rules;
+}
+
+// ---------------------------------------------------------------------------
+// Memorization hold (stop new memorization above a monthly total)
+// ---------------------------------------------------------------------------
+
+const HOLD_KEY = 'memorization_hold';
+const HOLD_CACHE_KEY = 'quran_cached_memorization_hold_v1';
+
+export function getCachedMemorizationHold(): MemorizationHoldRule {
+  if (typeof window === 'undefined') return DEFAULT_MEMORIZATION_HOLD;
+  try {
+    const raw = window.localStorage.getItem(HOLD_CACHE_KEY);
+    return raw ? normalizeMemorizationHold(JSON.parse(raw)) : DEFAULT_MEMORIZATION_HOLD;
+  } catch {
+    return DEFAULT_MEMORIZATION_HOLD;
+  }
+}
+
+function cacheMemorizationHold(rule: MemorizationHoldRule): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(HOLD_CACHE_KEY, JSON.stringify(rule));
+  } catch {
+    // The cache is only an offline convenience.
+  }
+}
+
+export async function fetchMemorizationHold(): Promise<MemorizationHoldRule> {
+  const client = await getSupabaseClient();
+  const { data, error } = await client
+    .from('app_settings')
+    .select('value')
+    .eq('key', HOLD_KEY)
+    .maybeSingle();
+
+  if (error) {
+    if (isMissingTableError(error)) return getCachedMemorizationHold();
+    throw new MonthlySheetServiceError('تعذّر تحميل إعداد إيقاف الحفظ الجديد.', error);
+  }
+  const rule = data
+    ? normalizeMemorizationHold((data as { value: unknown }).value)
+    : DEFAULT_MEMORIZATION_HOLD;
+  cacheMemorizationHold(rule);
+  return rule;
+}
+
+export async function saveMemorizationHold(
+  input: MemorizationHoldRule,
+): Promise<MemorizationHoldRule> {
+  const rule = normalizeMemorizationHold(input);
+  const client = await getSupabaseClient();
+  const { error } = await client
+    .from('app_settings')
+    .upsert({ key: HOLD_KEY, value: rule }, { onConflict: 'key' });
+
+  if (error) {
+    if (isMissingTableError(error)) {
+      throw new MonthlySheetServiceError(
+        'حفظ الإعدادات يحتاج تطبيق ملف الترحيل 20261210000000_app_settings_fines.sql.',
+        error,
+      );
+    }
+    throw new MonthlySheetServiceError('تعذّر حفظ إعداد إيقاف الحفظ الجديد.', error);
+  }
+  cacheMemorizationHold(rule);
+  return rule;
+}
+
+// ---------------------------------------------------------------------------
+// Scoring rules (mistake weights, reward/penalty tiers, dropping a week)
+// ---------------------------------------------------------------------------
+
+const SCORE_RULES_KEY = 'score_rules';
+
+/** Loads the saved rules and makes them the rules in use. */
+export async function fetchScoreRules(): Promise<ScoreRules> {
+  const client = await getSupabaseClient();
+  const { data, error } = await client
+    .from('app_settings')
+    .select('value')
+    .eq('key', SCORE_RULES_KEY)
+    .maybeSingle();
+
+  if (error) {
+    if (isMissingTableError(error)) return getScoreRules();
+    throw new MonthlySheetServiceError('تعذّر تحميل قواعد الدرجات.', error);
+  }
+  const rules = normalizeScoreRules(data ? (data as { value: unknown }).value : null);
+  setScoreRules(rules);
+  return rules;
+}
+
+export async function saveScoreRules(input: ScoreRules): Promise<ScoreRules> {
+  const rules = normalizeScoreRules(input);
+  const client = await getSupabaseClient();
+  const { error } = await client
+    .from('app_settings')
+    .upsert({ key: SCORE_RULES_KEY, value: rules }, { onConflict: 'key' });
+
+  if (error) {
+    if (isMissingTableError(error)) {
+      throw new MonthlySheetServiceError(
+        'حفظ الإعدادات يحتاج تطبيق ملف الترحيل 20261210000000_app_settings_fines.sql.',
+        error,
+      );
+    }
+    throw new MonthlySheetServiceError('تعذّر حفظ قواعد الدرجات.', error);
+  }
+  setScoreRules(rules);
   return rules;
 }
 

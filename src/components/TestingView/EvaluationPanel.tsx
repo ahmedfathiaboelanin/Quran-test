@@ -26,8 +26,9 @@ import type { EvaluationDraft } from '../../hooks/useTestEngine';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
 import type { Question, QuestionEvaluation } from '../../types';
 import { cn, formatNumber } from '../../utils/helpers';
-import { computeEvaluationPoints, formatPoints } from '../../utils/scoring';
+import { computeEvaluationPoints, formatPoints, weightLabel } from '../../utils/scoring';
 import { Button } from '../ui/Button';
+import { getScoreRules } from '../../utils/scoreRules';
 
 export interface MobilePageNavigation {
   currentIndex: number;
@@ -482,7 +483,7 @@ function MobileEvaluationDock({
         <div className="grid grid-cols-2 gap-1.5">
           <DockCounter
             label="الرد"
-            pointsLabel="١"
+            pointsLabel={formatPoints(getScoreRules().weights.response)}
             value={responseMistakes}
             tone="rose"
             icon={AlertCircle}
@@ -490,7 +491,7 @@ function MobileEvaluationDock({
           />
           <DockCounter
             label="تنبيه"
-            pointsLabel="٠٫٥"
+            pointsLabel={formatPoints(getScoreRules().weights.prompt)}
             value={promptMistakes}
             tone="violet"
             icon={Bell}
@@ -565,8 +566,8 @@ function MobileEvaluationDock({
 
         {pageNavigation ? null : (
           <p className="mt-1 text-center text-[9px] leading-4 text-stone-400">
-            السؤال {formatNumber(question.index + 1)} • الرد = درجة، والتنبيه = نصف
-            درجة
+            السؤال {formatNumber(question.index + 1)} • الرد = {weightLabel(getScoreRules().weights.response)}، والتنبيه ={' '}
+            {weightLabel(getScoreRules().weights.prompt)}
           </p>
         )}
       </div>
@@ -781,9 +782,9 @@ export function EvaluationPanel({
               type="button"
               onClick={() => setPromptMistakes((v) => Math.min(99, v + 1))}
               className="flex items-center justify-center gap-1 rounded-xl border border-violet-200 bg-violet-50/80 py-2 text-xs font-bold text-violet-700 transition hover:bg-violet-100 active:scale-95 shadow-2xs"
-              title="تسجيل تنبيه (+٠٫٥ درجة) — مفتاح [2]"
+              title={`تسجيل تنبيه (+${formatPoints(getScoreRules().weights.prompt)} درجة) — مفتاح [2]`}
             >
-              <span>+٠٫٥ تنبيه</span>
+              <span>+{formatPoints(getScoreRules().weights.prompt)} تنبيه</span>
               <kbd className="hidden text-[10px] opacity-60 sm:inline">[2]</kbd>
             </button>
           </div>
@@ -791,7 +792,7 @@ export function EvaluationPanel({
           <div className="space-y-2">
             <MistakeCounter
               label="الرد"
-              hint="درجة واحدة لكل رد خاطئ"
+              hint={`${weightLabel(getScoreRules().weights.response)} لكل رد خاطئ`}
               value={responseMistakes}
               tone="rose"
               icon={AlertCircle}
@@ -799,7 +800,7 @@ export function EvaluationPanel({
             />
             <MistakeCounter
               label="تنبيه"
-              hint="نصف درجة لكل تنبيه"
+              hint={`${weightLabel(getScoreRules().weights.prompt)} لكل تنبيه`}
               value={promptMistakes}
               tone="violet"
               icon={Bell}
@@ -811,7 +812,8 @@ export function EvaluationPanel({
         <p className="mt-3 flex items-start gap-1.5 rounded-lg bg-teal-50/70 p-2.5 text-[10px] leading-5 text-teal-900">
           <Info className="mt-0.5 h-3 w-3 shrink-0" />
           التقييم بيد المختبر: الدرجة تعبّر عن الأخطاء وليست عن الإجابات الصحيحة.
-          كل رد خاطئ = درجة، وكل تنبيه = نصف درجة. إذا لم تسجّل أي خطأ ستكون
+          كل رد خاطئ = {weightLabel(getScoreRules().weights.response)}، وكل تنبيه ={' '}
+          {weightLabel(getScoreRules().weights.prompt)}. إذا لم تسجّل أي خطأ ستكون
           الدرجة ٠.
         </p>
 

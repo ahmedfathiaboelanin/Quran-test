@@ -28,8 +28,16 @@ import {
   fetchFineRules,
   getCachedFineRules,
   saveFineRules as persistFineRules,
+  fetchMemorizationHold,
+  getCachedMemorizationHold,
+  saveMemorizationHold as persistMemorizationHold,
+  fetchScoreRules,
+  saveScoreRules as persistScoreRules,
 } from '../services/settingsService';
+import { getScoreRules, subscribeScoreRules } from '../utils/scoreRules';
+import type { ScoreRules } from '../utils/scoreRules';
 import type { FineRules } from '../utils/absences';
+import type { MemorizationHoldRule } from '../utils/memorizationHold';
 import {
   deleteExamineeAccount,
   registerExamineeAccount,
@@ -74,6 +82,12 @@ export interface MonthlyDataState {
   /** False when the settings migration is not applied yet. */
   fineRulesAvailable: boolean;
   saveFineRules: (rules: FineRules) => Promise<FineRules>;
+  /** Stop-new-memorization rule from the settings. */
+  memorizationHold: MemorizationHoldRule;
+  saveMemorizationHold: (rule: MemorizationHoldRule) => Promise<MemorizationHoldRule>;
+  /** Mistake weights, reward/penalty tiers and the dropped-week rule. */
+  scoreRules: ScoreRules;
+  saveScoreRules: (rules: ScoreRules) => Promise<ScoreRules>;
   loading: boolean;
   rowsLoading: boolean;
   error: string | null;
@@ -111,6 +125,11 @@ export function useMonthlyData(
   const [recitations, setRecitations] = useState<RecitationRecord[]>([]);
   const [fineRules, setFineRules] = useState<FineRules>(getCachedFineRules);
   const [fineRulesAvailable, setFineRulesAvailable] = useState(true);
+  const [memorizationHold, setMemorizationHold] =
+    useState<MemorizationHoldRule>(getCachedMemorizationHold);
+  const [scoreRules, setScoreRulesState] = useState<ScoreRules>(getScoreRules);
+  // Totals and amounts read the rules in use, so re-render when they change.
+  useEffect(() => subscribeScoreRules(setScoreRulesState), []);
   const [loading, setLoading] = useState(isSupabaseConfigured);
   const [rowsLoading, setRowsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -185,6 +204,14 @@ export function useMonthlyData(
       })
       .catch(() => {
         // Keep the cached rules; fines still show with the last known values.
+      });
+    fetchScoreRules().catch(() => {
+      // Keep the cached rules.
+    });
+    fetchMemorizationHold()
+      .then(setMemorizationHold)
+      .catch(() => {
+        // Keep the cached rule.
       });
     try {
       const [nextExaminees, nextSheets] = await Promise.all([
@@ -428,6 +455,14 @@ export function useMonthlyData(
     return saved;
   }, []);
 
+  const saveMemorizationHold = useCallback(async (next: MemorizationHoldRule) => {
+    const saved = await persistMemorizationHold(next);
+    setMemorizationHold(saved);
+    return saved;
+  }, []);
+
+  const saveScoreRules = useCallback((next: ScoreRules) => persistScoreRules(next), []);
+
   const refresh = useCallback(async () => {
     await load();
     if (selectedSheetId) {
@@ -448,6 +483,10 @@ export function useMonthlyData(
     fineRules,
     fineRulesAvailable,
     saveFineRules,
+    memorizationHold,
+    saveMemorizationHold,
+    scoreRules,
+    saveScoreRules,
     loading,
     rowsLoading,
     error,

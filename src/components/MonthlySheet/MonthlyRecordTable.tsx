@@ -1,4 +1,4 @@
-import { Info, MoveHorizontal, ScrollText, UserRound, UserX, UsersRound } from 'lucide-react';
+import { Info, MoveHorizontal, PauseCircle, ScrollText, UserRound, UserX, UsersRound } from 'lucide-react';
 import type {
   MonthlyRecordPatch,
   MonthlyRecordRow,
@@ -16,9 +16,12 @@ import {
   cancelledReward,
   calculateTotalMistakes,
   getDroppedWeek,
+  hasRecordedScore,
 } from '../../utils/monthlyRecords';
 import { DEFAULT_FINE_RULES, calculateAbsenceFine, describeFineRules } from '../../utils/absences';
 import type { FineRules } from '../../utils/absences';
+import { DEFAULT_MEMORIZATION_HOLD, isMemorizationOnHold } from '../../utils/memorizationHold';
+import type { MemorizationHoldRule } from '../../utils/memorizationHold';
 import { Button } from '../ui/Button';
 import { DragHandle, useSortableRows } from '../ui/SortableRows';
 import { EditableNumberCell } from './EditableNumberCell';
@@ -40,6 +43,8 @@ interface MonthlyRecordTableProps {
   /** Opens the absence editor of one cell (examiner only). */
   onOpenAbsence?: (row: MonthlyRecordRow, slot: SheetSlot) => void;
   fineRules?: FineRules;
+  /** Stop-new-memorization rule (monthly total above the threshold). */
+  memorizationHold?: MemorizationHoldRule;
   /** Examiner only: saves a new row order (examinee ids, top first). */
   onReorder?: (examineeIds: string[]) => void;
 }
@@ -236,6 +241,7 @@ export function MonthlyRecordTable({
   absences = [],
   onOpenAbsence,
   fineRules = DEFAULT_FINE_RULES,
+  memorizationHold = DEFAULT_MEMORIZATION_HOLD,
   onReorder,
 }: MonthlyRecordTableProps) {
   const canReorder = canEdit && Boolean(onReorder) && rows.length > 1;
@@ -349,6 +355,8 @@ export function MonthlyRecordTable({
               const isAccountable = row.examinee?.is_accountable !== false;
               const total = calculateTotalMistakes(row);
               const dropped = getDroppedWeek(row);
+              const onHold = isMemorizationOnHold(total, hasRecordedScore(row), memorizationHold);
+              const holdTitle = `المجموع ${formatNumber(total)} تجاوز ${formatNumber(memorizationHold.threshold)} أخطاء — يتوقف الحفظ الجديد حتى تتحسن الدرجة`;
               const rowAbsences = absences.filter(
                 (absence) => absence.examinee_id === row.examinee_id && row[absence.slot] === null,
               );
@@ -428,6 +436,15 @@ export function MonthlyRecordTable({
                               معفي
                             </span>
                           ) : null}
+                          {onHold ? (
+                            <span
+                              className="hold-badge mt-0.5 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-bold sm:text-[10px]"
+                              title={holdTitle}
+                            >
+                              <PauseCircle className="h-2.5 w-2.5 shrink-0 sm:h-3 sm:w-3" aria-hidden="true" />
+                              موقوف عن الحفظ الجديد
+                            </span>
+                          ) : null}
                         </div>
                       </div>
                     </div>
@@ -459,6 +476,7 @@ export function MonthlyRecordTable({
                   </td>
 
                   <td className="px-0.5 py-1.5 text-center sm:px-2 sm:py-2">
+                    <span className="relative inline-flex">
                     <span
                       className={cn(
                         'inline-flex min-w-10 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-extrabold ring-1 tabular-nums sm:min-w-12 sm:px-2.5 sm:py-1 sm:text-sm',
@@ -471,6 +489,17 @@ export function MonthlyRecordTable({
                       }
                     >
                       {formatNumber(total)}
+                    </span>
+                    {onHold ? (
+                      <span
+                        className="hold-dot absolute -end-1.5 -top-1.5 grid h-4 w-4 place-items-center rounded-full"
+                        title={holdTitle}
+                        role="img"
+                        aria-label={holdTitle}
+                      >
+                        <PauseCircle className="h-3 w-3" aria-hidden="true" />
+                      </span>
+                    ) : null}
                     </span>
                   </td>
 
@@ -527,8 +556,8 @@ export function MonthlyRecordTable({
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" />
         <p>
           {canEdit
-            ? `المجموع = مجموع الأسابيع المسجّلة − أعلى أسبوع + درجة المراجعة الشهرية. ويُحسب المبلغ تلقائيًا من المجموع (ولا مكافأة لمن ليس له أي درجة مسجّلة في الشهر أو غاب بدون عذر، والخصومات تبقى) ومنه غرامات الغياب (${describeFineRules(fineRules, formatNumber)}). اسحب الصف من علامة ⋮⋮ بجوار الاسم لتغيير ترتيبه. اضغط خانة الغياب لعرض تفاصيله. مرّر على الخانة واضغط أيقونة الغياب لتسجيله؛ وإذا سُجّلت درجة أسبوع وقبله أسابيع فارغة تُسجّل غيابًا بدون عذر تلقائيًا (تظهر بعلامة *). تقبل خانات الدرجات الكسور العشرية، وتُحفظ عند مغادرة الخانة أو الضغط على Enter. مرّر على الخانة واضغط أيقونة التفاصيل لعرض أسئلة الاختبار وأخطائه.`
-            : 'وضع استعراض النتائج: الدرجات والمبالغ معروضة للاطلاع فقط (المجموع = مجموع الأسابيع − أعلى أسبوع + المراجعة الشهرية، والمبلغ يشمل غرامات الغياب). اضغط أي درجة لعرض أسئلة الاختبار وأخطائه.'}
+            ? `المجموع = مجموع الأسابيع المسجّلة − أعلى أسبوع + درجة المراجعة الشهرية. ويُحسب المبلغ تلقائيًا من المجموع (ولا مكافأة لمن ليس له أي درجة مسجّلة في الشهر أو غاب بدون عذر، والخصومات تبقى) ومنه غرامات الغياب (${describeFineRules(fineRules, formatNumber)}). اسحب الصف من علامة ⋮⋮ بجوار الاسم لتغيير ترتيبه. اضغط خانة الغياب لعرض تفاصيله.${memorizationHold.enabled ? ` من زاد مجموعه عن ${formatNumber(memorizationHold.threshold)} أخطاء تظهر بجواره علامة «موقوف عن الحفظ الجديد» حتى تتحسن درجته.` : ''} مرّر على الخانة واضغط أيقونة الغياب لتسجيله؛ وإذا سُجّلت درجة أسبوع وقبله أسابيع فارغة تُسجّل غيابًا بدون عذر تلقائيًا (تظهر بعلامة *). تقبل خانات الدرجات الكسور العشرية، وتُحفظ عند مغادرة الخانة أو الضغط على Enter. مرّر على الخانة واضغط أيقونة التفاصيل لعرض أسئلة الاختبار وأخطائه.`
+            : `وضع استعراض النتائج: الدرجات والمبالغ معروضة للاطلاع فقط (المجموع = مجموع الأسابيع − أعلى أسبوع + المراجعة الشهرية، والمبلغ يشمل غرامات الغياب). اضغط أي درجة لعرض أسئلة الاختبار وأخطائه.${memorizationHold.enabled ? ` وعلامة «موقوف عن الحفظ الجديد» تعني أن المجموع زاد عن ${formatNumber(memorizationHold.threshold)} أخطاء.` : ''}`}
         </p>
       </div>
     </div>
