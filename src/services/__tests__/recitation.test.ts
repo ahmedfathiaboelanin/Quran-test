@@ -68,7 +68,12 @@ describe('automatic recitation absences', () => {
   });
 
   it('stores the excuse only for an absent recitation', () => {
-    expect(recitationRow({ ...base, attended: false, excused: true })).toMatchObject({ excused: true });
+    expect(recitationRow({ ...base, attended: false, excused: true, notes: 'مرض' })).toMatchObject({ excused: true });
     expect(recitationRow({ ...base, excused: true })).toMatchObject({ excused: false });
+  });
+
+  it('requires a reason for an excused absence', () => {
+    expect(() => recitationRow({ ...base, attended: false, excused: true, notes: '  ' })).toThrow();
+    expect(recitationRow({ ...base, attended: false, excused: false })).toMatchObject({ excused: false });
   });
 });

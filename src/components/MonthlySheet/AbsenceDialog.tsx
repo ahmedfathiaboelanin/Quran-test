@@ -107,6 +107,10 @@ export function AbsenceDialog({ target, rules, onClose, onSave, onClear }: Absen
           className="p-5 sm:p-6"
           onSubmit={(event) => {
             event.preventDefault();
+            if (excused && !reason.trim()) {
+              setError('اكتب العذر: الغياب بعذر يحتاج سببًا.');
+              return;
+            }
             void run(() => onSave({ excused, reason }));
           }}
         >
@@ -154,13 +158,21 @@ export function AbsenceDialog({ target, rules, onClose, onSave, onClear }: Absen
 
           {excused ? (
             <label className="mt-3 block">
-              <span className="text-xs font-bold text-stone-700">العذر (اختياري)</span>
+              <span className="text-xs font-bold text-stone-700">
+                العذر <span className="text-rose-600" aria-hidden="true">*</span>
+              </span>
               <input
                 type="text"
+                aria-required="true"
+                autoFocus={!reason}
                 value={reason}
-                onChange={(event) => setReason(event.target.value)}
+                onChange={(event) => {
+                  setReason(event.target.value);
+                  if (error) setError(null);
+                }}
                 placeholder="مثال: سفر، مرض"
-                className="mt-1 h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+                aria-invalid={Boolean(error) && !reason.trim()}
+                className="mt-1 h-10 w-full rounded-xl border border-stone-300 bg-white aria-[invalid=true]:border-rose-400 px-3 text-sm text-stone-900 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
               />
             </label>
           ) : null}

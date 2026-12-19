@@ -198,6 +198,9 @@ export function recitationRow(input: RecitationInput): DbRow {
   }
 
   const attended = input.attended;
+  if (!attended && input.excused && !input.notes.trim()) {
+    throw new MonthlySheetServiceError('اكتب العذر: الغياب بعذر يحتاج سببًا.');
+  }
   const counts = attended
     ? {
         response_mistakes: asCount(input.response_mistakes),

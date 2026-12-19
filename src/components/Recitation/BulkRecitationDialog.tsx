@@ -186,6 +186,13 @@ export function BulkRecitationDialog({
       setError(`اكتب المقدار المسرود لـ ${missingPortion.name}.`);
       return;
     }
+    const missingReason = filled.find(
+      (row) => row.status === 'excused' && !row.notes.trim(),
+    );
+    if (missingReason) {
+      setError(`اكتب عذر غياب ${missingReason.name}.`);
+      return;
+    }
 
     setSaving(true);
     setError(null);
@@ -393,6 +400,21 @@ export function BulkRecitationDialog({
                       disabled={false}
                     />
                   </div>
+                ) : null}
+
+                {row.status === 'excused' ? (
+                  <input
+                    type="text"
+                    aria-label={`عذر غياب ${row.name}`}
+                    aria-required="true"
+                    value={row.notes}
+                    onChange={(event) => updateRow(row.examineeId, { notes: event.target.value })}
+                    placeholder="العذر (إجباري) — مثال: سفر، مرض"
+                    className={cn(
+                      'mt-2 h-9 w-full rounded-lg border bg-white px-2.5 text-sm text-stone-900 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20',
+                      error && !row.notes.trim() ? 'border-rose-400' : 'border-stone-300',
+                    )}
+                  />
                 ) : null}
               </li>
             );

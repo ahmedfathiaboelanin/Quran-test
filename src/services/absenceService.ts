@@ -45,6 +45,9 @@ export async function saveTestAbsence(input: TestAbsenceInput): Promise<TestAbse
   if (!SHEET_SLOTS.includes(input.slot)) {
     throw new MonthlySheetServiceError('خانة الاختبار غير معروفة.');
   }
+  if (input.excused && !input.reason.trim()) {
+    throw new MonthlySheetServiceError('اكتب العذر: الغياب بعذر يحتاج سببًا.');
+  }
   const client = await getSupabaseClient();
   const { data, error } = await client
     .from('test_absences')

@@ -168,6 +168,10 @@ export function RecitationDialog({
       setError('اكتب المقدار الذي سرده المختبَر.');
       return;
     }
+    if (!draft.attended && draft.excused && !draft.notes.trim()) {
+      setError('اكتب العذر: الغياب بعذر يحتاج سببًا.');
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -428,13 +432,32 @@ export function RecitationDialog({
           </fieldset>
 
           <label className="block">
-            <span className="text-xs font-bold text-stone-700">ملاحظات</span>
+            <span className="text-xs font-bold text-stone-700">
+              {!draft.attended && draft.excused ? (
+                <>
+                  العذر <span className="text-rose-600" aria-hidden="true">*</span>
+                </>
+              ) : (
+                'ملاحظات'
+              )}
+            </span>
             <textarea
               value={draft.notes}
-              onChange={(event) => update('notes', event.target.value)}
+              onChange={(event) => {
+                update('notes', event.target.value);
+                if (error) setError(null);
+              }}
               rows={3}
-              placeholder={draft.attended ? 'مواضع الأخطاء أو أي ملاحظة على السرد' : 'سبب الغياب أو العذر'}
-              className="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm leading-6 text-stone-900 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+              aria-required={!draft.attended && draft.excused}
+              aria-invalid={Boolean(error) && !draft.attended && draft.excused && !draft.notes.trim()}
+              placeholder={
+                draft.attended
+                  ? 'مواضع الأخطاء أو أي ملاحظة على السرد'
+                  : draft.excused
+                    ? 'سبب الغياب (إجباري) — مثال: سفر، مرض'
+                    : 'سبب الغياب (اختياري)'
+              }
+              className="mt-1 w-full rounded-xl border border-stone-300 bg-white aria-[invalid=true]:border-rose-400 px-3 py-2 text-sm leading-6 text-stone-900 focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
             />
           </label>
 
